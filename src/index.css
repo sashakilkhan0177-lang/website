@@ -1,0 +1,245 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-obsidian: #0B0B0B;
+  --color-charcoal: #1C1C1C;
+  --color-charcoal-soft: #141414;
+  --color-gold: #D4AF37;
+  --color-champagne: #C5A059;
+}
+
+@layer base {
+  html {
+    background-color: #0B0B0B;
+    color: #FFFFFF;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    overflow-x: clip;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    overflow-x: clip;
+    min-height: 100dvh;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    -webkit-tap-highlight-color: rgba(212, 175, 55, 0.2);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #D4AF37;
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid #D4AF37;
+    outline-offset: 2px;
+  }
+
+  /* Prevent iOS & iPadOS Safari automatic zoom when focusing form fields */
+  @media (hover: none) and (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+
+/* Custom dark luxury scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #0B0B0B;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2A2A2A;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #C5A059;
+}
+
+/* ============================================================================
+   WHITE / LIGHT LUXURY MODE (html.light)
+   Dark Mode remains the default; toggling switches cleanly between Midnight
+   Black (#0B0B0B) and Pure White (#FFFFFF) with refined metallic gold accents.
+   ============================================================================ */
+html.light {
+  color-scheme: light;
+  background-color: #FFFFFF;
+  color: #111111;
+}
+
+html.light body {
+  background-color: #FFFFFF;
+  color: #111111;
+}
+
+html.light ::-webkit-scrollbar-track {
+  background: #F4F4F2;
+}
+
+html.light ::-webkit-scrollbar-thumb {
+  background: #CCCCCC;
+}
+
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #B58E2A;
+}
+
+/* Surfaces */
+html.light .bg-\[\#0B0B0B\]:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: #FFFFFF;
+}
+
+html.light .bg-\[\#0B0B0B\]\/95:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: rgba(255, 255, 255, 0.96);
+}
+
+html.light .bg-\[\#0B0B0B\]\/90:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: rgba(255, 255, 255, 0.94);
+}
+
+html.light .bg-\[\#0B0B0B\]\/80:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+html.light .bg-\[\#0B0B0B\]\/60:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: #F2F2EF;
+}
+
+html.light .bg-\[\#111111\]:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: #F9F9F7;
+}
+
+html.light .bg-\[\#141414\]:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: #F6F6F3;
+}
+
+html.light .bg-\[\#1C1C1C\]:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: #EBEBE6;
+}
+
+html.light .hover\:bg-white\/5:hover:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: rgba(17, 17, 17, 0.05);
+}
+
+html.light .hover\:bg-white\/\[0\.02\]:hover:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  background-color: rgba(17, 17, 17, 0.03);
+}
+
+/* Typography */
+html.light .text-white:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  color: #111111;
+}
+
+html.light .hover\:text-white:hover:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  color: #0B0B0B;
+}
+
+html.light .text-neutral-200:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  color: #262626;
+}
+
+html.light .text-neutral-300:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  color: #404040;
+}
+
+html.light .text-neutral-400:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  color: #595959;
+}
+
+html.light .text-neutral-500:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  color: #707070;
+}
+
+html.light .text-\[\#D4AF37\]:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  color: #9A7415;
+}
+
+html.light .text-\[\#C5A059\]:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  color: #8A6616;
+}
+
+html.light .text-emerald-400 {
+  color: #047857;
+}
+
+html.light .text-amber-400 {
+  color: #B45309;
+}
+
+html.light .text-red-400 {
+  color: #B91C1C;
+}
+
+/* Borders & Dividers */
+html.light .border-white\/10:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  border-color: rgba(17, 17, 17, 0.1);
+}
+
+html.light .border-white\/15:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  border-color: rgba(17, 17, 17, 0.16);
+}
+
+html.light .border-white\/20:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  border-color: rgba(17, 17, 17, 0.22);
+}
+
+html.light .border-white\/25:not(.theme-keep-dark):not(.theme-keep-dark *) {
+  border-color: rgba(17, 17, 17, 0.28);
+}
+
+html.light .divide-white\/10 > :not(:last-child) {
+  border-color: rgba(17, 17, 17, 0.1);
+}
+
+/* Native form controls & Recharts in White Mode */
+html.light select option {
+  background-color: #FFFFFF;
+  color: #111111;
+}
+
+html.light .recharts-cartesian-grid line {
+  stroke: #E5E5E5;
+}
+
+html.light .recharts-default-tooltip {
+  background-color: #FFFFFF !important;
+  border-color: rgba(154, 116, 21, 0.4) !important;
+  color: #111111 !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+
+html.light .recharts-tooltip-label,
+html.light .recharts-tooltip-item {
+  color: #111111 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

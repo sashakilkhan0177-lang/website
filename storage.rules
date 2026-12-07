@@ -1,0 +1,52 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'sa.shakil.khan0177@gmail.com';
+    }
+
+    function isValidImageUpload() {
+      return request.resource != null &&
+        request.resource.size < 5 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)');
+    }
+
+    // Public catalog assets (Products, Categories, Banners, Promotions)
+    match /products/{allPaths=**} {
+      allow read: if true;
+      allow write: if isBootstrappedAdmin() && (request.resource == null || isValidImageUpload());
+    }
+
+    match /categories/{allPaths=**} {
+      allow read: if true;
+      allow write: if isBootstrappedAdmin() && (request.resource == null || isValidImageUpload());
+    }
+
+    match /banners/{allPaths=**} {
+      allow read: if true;
+      allow write: if isBootstrappedAdmin() && (request.resource == null || isValidImageUpload());
+    }
+
+    match /promotions/{allPaths=**} {
+      allow read: if true;
+      allow write: if isBootstrappedAdmin() && (request.resource == null || isValidImageUpload());
+    }
+
+    // Private customer profile avatars
+    match /users/{userId}/avatar/{fileName} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isBootstrappedAdmin());
+      allow write: if isSignedIn() &&
+        request.auth.uid == userId &&
+        (request.resource == null || isValidImageUpload());
+    }
+  }
+}

@@ -1,0 +1,445 @@
+/**
+ * MongoDB Atlas Connection Lifecycle, Real Ping Verification, Reconnection & Transaction Guard
+ *
+ * SECURITY & HONESTY RULES:
+ * - Never report "Connected" unless Mongoose readyState === 1 AND a live `ping` command succeeds.
+ * - Never claim MongoDB transactions are active unless verified against a real replica set / sharded cluster.
+ * - Never expose MONGODB_URI, credentials, hostnames, or private IP addresses in health payloads or errors.
+ */
+
+import mongoose, { type ClientSession } from 'mongoose';
+import { getServerConfig } from '../../config/env';
+import {
+  BRELVANO_MONGOOSE_COLLECTIONS,
+  EXTENDED_MONGOOSE_MODELS,
+  ProductModel,
+} from '../models';
+
+export type DatabaseConnectionState = 'connected' | 'disconnected' | 'connecting' | 'error';
+
+export interface DatabaseHealthSnapshot {
+  provider: 'MongoDB Atlas';
+  configured: boolean;
+  status: DatabaseConnectionState;
+  statusBanner: string;
+  databaseName: string;
+  pingOk: boolean;
+  pingLatencyMs: number | null;
+  lastSuccessfulConnectionAt: string | null;
+  lastHealthCheckAt: string;
+  lastError: string | null;
+  definedCollectionsCount: number;
+  liveCollectionsCount: number | null;
+  transactionsSupported: boolean;
+  reconnectAttempts: number;
+}
+
+export interface TransactionContext {
+  session?: ClientSession;
+  usedNativeTransaction: boolean;
+  registerRollback: (undo: () => Promise<void> | void) => void;
+}
+
+export function sanitizeDatabaseError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Database unavailable');
+  return raw
+    .replace(/mongodb(\+srv)?:\/\/[^\s)]+/gi, '[mongodb-uri-redacted]')
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[ip-redacted]')
+    .slice(0, 220);
+}
+
+function isTransientMongoError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const labels = (err as { errorLabels?: string[] }).errorLabels;
+  if (
+    Array.isArray(labels) &&
+    (labels.includes('TransientTransactionError') || labels.includes('UnknownTransactionCommitResult'))
+  ) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : '';
+  return msg.includes('WriteConflict') || msg.includes('TransientTransactionError');
+}
+
+export class MongoLifecycleManager {
+  private state: DatabaseConnectionState = 'disconnected';
+  private lastSuccessfulConnectionAt: string | null = null;
+  private lastHealthCheckAt: string = new Date().toISOString();
+  private lastError: string | null = null;
+  private listenersAttached = false;
+  private transactionsSupportedFlag = false;
+  private reconnectAttempts = 0;
+
+  private attachListeners() {
+    if (this.listenersAttached) return;
+    this.listenersAttached = true;
+
+    mongoose.connection.on('connected', () => {
+      this.state = 'connected';
+      this.lastSuccessfulConnectionAt = new Date().toISOString();
+      this.lastError = null;
+    });
+    mongoose.connection.on('connecting', () => {
+      this.state = 'connecting';
+    });
+    mongoose.connection.on('disconnected', () => {
+      this.transactionsSupportedFlag = false;
+      if (this.state !== 'error') {
+        this.state = 'disconnected';
+      }
+    });
+    mongoose.connection.on('error', (err) => {
+      this.state = 'error';
+      this.transactionsSupportedFlag = false;
+      this.lastError = sanitizeDatabaseError(err);
+    });
+  }
+
+  private async detectReplicaSetSupport(): Promise<boolean> {
+    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+      this.transactionsSupportedFlag = false;
+      return false;
+    }
+    try {
+      const hello = (await mongoose.connection.db.admin().command({ hello: 1 })) as {
+        setName?: string;
+        msg?: string;
+      };
+      // MongoDB multi-document transactions require a Replica Set (`setName`) or mongos (`msg === 'isdbgrid'`)
+      this.transactionsSupportedFlag = Boolean(hello?.setName || hello?.msg === 'isdbgrid');
+    } catch {
+      this.transactionsSupportedFlag = false;
+    }
+    return this.transactionsSupportedFlag;
+  }
+
+  async connect(overrideUri?: string, overrideDbName?: string): Promise<boolean> {
+    const cfg = getServerConfig();
+    const uri = (overrideUri ?? cfg.database.mongodbUri).trim();
+    const dbName = (overrideDbName ?? cfg.database.dbName) || 'brelvano';
+
+    if (!uri) {
+      this.state = 'disconnected';
+      this.lastError = null;
+      this.transactionsSupportedFlag = false;
+      return false;
+    }
+
+    if (mongoose.connection.readyState === 1) {
+      this.state = 'connected';
+      return true;
+    }
+
+    this.attachListeners();
+    this.state = 'connecting';
+    this.lastError = null;
+
+    try {
+      await mongoose.connect(uri, {
+        dbName,
+        maxPoolSize: 10,
+        minPoolSize: 1,
+        serverSelectionTimeoutMS: 5000,
+        socketTimeoutMS: 30_000,
+        retryWrites: true,
+      });
+
+      await this.ensureModelIndexes();
+      await this.detectReplicaSetSupport();
+
+      this.state = 'connected';
+      this.lastSuccessfulConnectionAt = new Date().toISOString();
+      this.lastHealthCheckAt = this.lastSuccessfulConnectionAt;
+      this.lastError = null;
+      this.reconnectAttempts = 0;
+      return true;
+    } catch (err) {
+      this.state = 'error';
+      this.transactionsSupportedFlag = false;
+      this.lastError = sanitizeDatabaseError(err);
+      this.lastHealthCheckAt = new Date().toISOString();
+      return false;
+    }
+  }
+
+  async reconnect(overrideUri?: string, overrideDbName?: string): Promise<boolean> {
+    this.reconnectAttempts += 1;
+    if (mongoose.connection.readyState === 1) {
+      try {
+        await mongoose.connection.db?.admin().command({ ping: 1 });
+        return true;
+      } catch {
+        await this.disconnect().catch(() => {});
+      }
+    }
+    return this.connect(overrideUri, overrideDbName);
+  }
+
+  private async ensureModelIndexes(): Promise<void> {
+    const models = Object.values(EXTENDED_MONGOOSE_MODELS);
+    await Promise.all(
+      models.map((m) =>
+        m.createIndexes().catch(() => {
+          // Non-fatal if an index already exists with slightly different options
+        }),
+      ),
+    );
+  }
+
+  get isConnected(): boolean {
+    return mongoose.connection.readyState === 1;
+  }
+
+  get transactionsSupported(): boolean {
+    return this.isConnected && this.transactionsSupportedFlag;
+  }
+
+  get nativeDb() {
+    return mongoose.connection.readyState === 1 ? mongoose.connection.db || null : null;
+  }
+
+  get lastErrorMessage(): string | null {
+    return this.lastError;
+  }
+
+  get currentState(): DatabaseConnectionState {
+    return this.state;
+  }
+
+  async checkHealth(): Promise<DatabaseHealthSnapshot> {
+    const cfg = getServerConfig();
+    const configured = Boolean(cfg.database.mongodbUri);
+    const nowIso = new Date().toISOString();
+    this.lastHealthCheckAt = nowIso;
+
+    if (!configured) {
+      this.state = 'disconnected';
+      this.transactionsSupportedFlag = false;
+      return {
+        provider: 'MongoDB Atlas',
+        configured: false,
+        status: 'disconnected',
+        statusBanner: 'Database Not Configured (Set MONGODB_URI)',
+        databaseName: cfg.database.dbName || 'brelvano',
+        pingOk: false,
+        pingLatencyMs: null,
+        lastSuccessfulConnectionAt: this.lastSuccessfulConnectionAt,
+        lastHealthCheckAt: nowIso,
+        lastError: 'MONGODB_URI is not configured in server environment variables.',
+        definedCollectionsCount: BRELVANO_MONGOOSE_COLLECTIONS.length,
+        liveCollectionsCount: null,
+        transactionsSupported: false,
+        reconnectAttempts: this.reconnectAttempts,
+      };
+    }
+
+    if (mongoose.connection.readyState === 0) {
+      await this.reconnect();
+    }
+
+    if (mongoose.connection.readyState === 2) {
+      return {
+        provider: 'MongoDB Atlas',
+        configured: true,
+        status: 'connecting',
+        statusBanner: 'Connecting to MongoDB Atlas...',
+        databaseName: cfg.database.dbName || 'brelvano',
+        pingOk: false,
+        pingLatencyMs: null,
+        lastSuccessfulConnectionAt: this.lastSuccessfulConnectionAt,
+        lastHealthCheckAt: nowIso,
+        lastError: this.lastError,
+        definedCollectionsCount: BRELVANO_MONGOOSE_COLLECTIONS.length,
+        liveCollectionsCount: null,
+        transactionsSupported: false,
+        reconnectAttempts: this.reconnectAttempts,
+      };
+    }
+
+    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+      this.state = 'error';
+      this.transactionsSupportedFlag = false;
+      return {
+        provider: 'MongoDB Atlas',
+        configured: true,
+        status: 'error',
+        statusBanner: 'Database Connection Error',
+        databaseName: cfg.database.dbName || 'brelvano',
+        pingOk: false,
+        pingLatencyMs: null,
+        lastSuccessfulConnectionAt: this.lastSuccessfulConnectionAt,
+        lastHealthCheckAt: nowIso,
+        lastError: this.lastError || 'Unable to establish live MongoDB Atlas connection.',
+        definedCollectionsCount: BRELVANO_MONGOOSE_COLLECTIONS.length,
+        liveCollectionsCount: null,
+        transactionsSupported: false,
+        reconnectAttempts: this.reconnectAttempts,
+      };
+    }
+
+    const start = Date.now();
+    try {
+      await mongoose.connection.db.admin().command({ ping: 1 });
+      const latency = Date.now() - start;
+      const cols = await mongoose.connection.db.listCollections({}, { nameOnly: true }).toArray();
+      await this.detectReplicaSetSupport();
+      this.state = 'connected';
+      this.lastSuccessfulConnectionAt = nowIso;
+      this.lastError = null;
+
+      return {
+        provider: 'MongoDB Atlas',
+        configured: true,
+        status: 'connected',
+        statusBanner: 'Database Perfectly Connected',
+        databaseName: mongoose.connection.name || cfg.database.dbName || 'brelvano',
+        pingOk: true,
+        pingLatencyMs: latency,
+        lastSuccessfulConnectionAt: this.lastSuccessfulConnectionAt,
+        lastHealthCheckAt: nowIso,
+        lastError: null,
+        definedCollectionsCount: BRELVANO_MONGOOSE_COLLECTIONS.length,
+        liveCollectionsCount: cols.length,
+        transactionsSupported: this.transactionsSupportedFlag,
+        reconnectAttempts: this.reconnectAttempts,
+      };
+    } catch (err) {
+      this.state = 'error';
+      this.transactionsSupportedFlag = false;
+      this.lastError = sanitizeDatabaseError(err);
+      return {
+        provider: 'MongoDB Atlas',
+        configured: true,
+        status: 'error',
+        statusBanner: 'Database Ping Failed',
+        databaseName: mongoose.connection.name || cfg.database.dbName || 'brelvano',
+        pingOk: false,
+        pingLatencyMs: null,
+        lastSuccessfulConnectionAt: this.lastSuccessfulConnectionAt,
+        lastHealthCheckAt: nowIso,
+        lastError: this.lastError,
+        definedCollectionsCount: BRELVANO_MONGOOSE_COLLECTIONS.length,
+        liveCollectionsCount: null,
+        transactionsSupported: false,
+        reconnectAttempts: this.reconnectAttempts,
+      };
+    }
+  }
+
+  /**
+   * Atomic variant stock deduction in MongoDB — prevents race conditions & negative stock.
+   */
+  async atomicDeductVariantStock(
+    productId: string,
+    variantId: string,
+    quantity: number,
+    session?: ClientSession,
+  ): Promise<boolean> {
+    if (!this.isConnected || quantity <= 0) return false;
+    const updated = await ProductModel.findOneAndUpdate(
+      {
+        id: productId,
+        variants: {
+          $elemMatch: {
+            id: variantId,
+            available: true,
+            stock: { $gte: quantity },
+          },
+        },
+      },
+      {
+        $inc: { 'variants.$.stock': -quantity },
+      },
+      { new: true, session },
+    );
+    return Boolean(updated);
+  }
+
+  /**
+   * Executes a multi-document operation inside a real MongoDB Replica Set transaction
+   * with automatic retry on transient conflicts, OR runs with explicit compensating
+   * rollback actions when connected to a standalone MongoDB / dev storage engine.
+   */
+  async runTransaction<T>(
+    work: (ctx: TransactionContext) => Promise<T>,
+    options: { maxRetries?: number } = {},
+  ): Promise<T> {
+    const maxRetries = Math.max(0, options.maxRetries ?? 2);
+
+    // Path 1: Verified Replica Set / Atlas MongoDB native multi-document ACID transaction
+    if (this.transactionsSupported) {
+      let attempt = 0;
+      while (true) {
+        const session = await mongoose.startSession();
+        try {
+          let result!: T;
+          await session.withTransaction(async () => {
+            const ctx: TransactionContext = {
+              session,
+              usedNativeTransaction: true,
+              registerRollback: () => {
+                // Native MongoDB transaction rolls back automatically on throw
+              },
+            };
+            result = await work(ctx);
+          });
+          return result;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (msg.includes('Transaction numbers are only allowed on a replica set')) {
+            this.transactionsSupportedFlag = false;
+            break;
+          }
+          if (attempt < maxRetries && isTransientMongoError(err)) {
+            attempt += 1;
+            continue;
+          }
+          throw err;
+        } finally {
+          await session.endSession();
+        }
+      }
+    }
+
+    // Path 2: Compensating rollback transaction (standalone MongoDB or dev local adapter)
+    const rollbackSteps: Array<() => Promise<void> | void> = [];
+    const ctx: TransactionContext = {
+      session: undefined,
+      usedNativeTransaction: false,
+      registerRollback: (undo) => {
+        rollbackSteps.push(undo);
+      },
+    };
+
+    try {
+      return await work(ctx);
+    } catch (err) {
+      // Execute rollback steps in reverse LIFO order
+      for (let i = rollbackSteps.length - 1; i >= 0; i -= 1) {
+        try {
+          await rollbackSteps[i]();
+        } catch {
+          // Swallow individual rollback errors so all remaining compensating actions still run
+        }
+      }
+      throw err;
+    }
+  }
+
+  /**
+   * Legacy alias preserved for backward compatibility.
+   */
+  async withTransactionIfSupported<T>(work: (session?: ClientSession) => Promise<T>): Promise<T> {
+    return this.runTransaction((ctx) => work(ctx.session));
+  }
+
+  async disconnect(): Promise<void> {
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect();
+    }
+    this.state = 'disconnected';
+    this.transactionsSupportedFlag = false;
+  }
+}
+
+export const mongoLifecycle = new MongoLifecycleManager();
