@@ -515,9 +515,20 @@ export function createMobileCorsMiddleware(getSafeBaseUrl: (req: Request) => str
     if (origin) {
       const envOrigins = getServerConfig().mobile.allowedOrigins;
       const allowlist = parseAllowedOrigins(envOrigins, getSafeBaseUrl(req));
+      const reqHost = String(req.get('x-forwarded-host') || req.get('host') || '')
+        .replace(/[\r\n\s]/g, '')
+        .trim();
+      if (reqHost && /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(reqHost)) {
+        const proto = req.protocol === 'https' ? 'https' : 'http';
+        allowlist.add(`${proto}://${reqHost}`);
+      }
+      if (process.env.VERCEL_URL) {
+        allowlist.add(`https://${process.env.VERCEL_URL.trim()}`);
+      }
       const allowed = isOriginAllowed(origin, allowlist);
       if (allowed) {
         res.setHeader('Access-Control-Allow-Origin', origin);
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
         res.setHeader(

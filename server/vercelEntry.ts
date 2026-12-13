@@ -2,7 +2,6 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import type { Express } from 'express';
 import { validateServerEnv } from '../config/env';
 import { createApp } from './app';
-import { db } from './db';
 import { logStructured } from './middleware/observability';
 
 let cachedApp: Express | null = null;
@@ -23,7 +22,6 @@ function getApp(): Express {
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
-    await db.ensureInitialized();
     const app = getApp();
     await new Promise<void>((resolve, reject) => {
       res.once('finish', resolve);
@@ -46,10 +44,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
       res.setHeader('Content-Type', 'application/json');
       res.end(
         JSON.stringify({
-          error:
-            err instanceof Error
-              ? err.message
-              : 'Unable to initialize Brelvano store server.',
+          error: 'Unable to initialize Brelvano store server.',
         }),
       );
     }

@@ -78,6 +78,68 @@ export interface AdminSystemHealthPayload {
   };
 }
 
+export interface BasicApiHealthPayload {
+  success: boolean;
+  ok: boolean;
+  service: 'Brelvano API';
+  status: 'running';
+  environment: string;
+  apiVersion: 'v1';
+  timestamp: string;
+}
+
+export interface SafeDatabaseHealthPayload {
+  ok: boolean;
+  success: boolean;
+  service: 'Brelvano Database';
+  provider: 'MongoDB Atlas';
+  configured: boolean;
+  connected: boolean;
+  status: DatabaseHealthSnapshot['status'];
+  statusBanner: string;
+  storageMode: 'mongodb' | 'local-dev' | 'unavailable';
+  pingOk: boolean;
+  pingLatencyMs: number | null;
+  timestamp: string;
+  requestId: string;
+}
+
+export function buildBasicApiHealth(): BasicApiHealthPayload {
+  const cfg = getServerConfig();
+  return {
+    success: true,
+    ok: true,
+    service: 'Brelvano API',
+    status: 'running',
+    environment: cfg.app.nodeEnv,
+    apiVersion: 'v1',
+    timestamp: new Date().toISOString(),
+  };
+}
+
+export async function buildDatabaseHealth(req: Request): Promise<SafeDatabaseHealthPayload> {
+  const dbHealth = await mongoLifecycle.checkHealth();
+  const storageMode = resolveActiveStorageMode();
+  const requestId = (req as Request & { requestId?: string }).requestId || 'unknown';
+  const healthy = storageMode === 'mongodb' || storageMode === 'local-dev';
+
+  return {
+    ok: healthy,
+    success: healthy,
+    service: 'Brelvano Database',
+    provider: 'MongoDB Atlas',
+    configured: dbHealth.configured,
+    connected: dbHealth.status === 'connected',
+    status: dbHealth.status,
+    statusBanner: dbHealth.statusBanner,
+    storageMode,
+    pingOk: dbHealth.pingOk,
+    pingLatencyMs: dbHealth.pingLatencyMs,
+    timestamp: dbHealth.lastHealthCheckAt,
+    requestId,
+  };
+}
+
 export async function buildPublicHealth(req: Request): Promise<PublicHealthPayload> {
   const dbHealth = await mongoLifecycle.checkHealth();
   const storageMode = resolveActiveStorageMode();

@@ -42,6 +42,7 @@ export function createBusinessApiRouter(
   } else {
     router.get('/health', storefrontController.getV1Health);
   }
+  router.get('/health/db', storefrontController.getDatabaseHealth);
   router.get('/admin/system-health', requireAdmin('analytics:read'), adminController.getSystemHealth);
 
   // Public Storefront & Catalog

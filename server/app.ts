@@ -75,8 +75,12 @@ export function createApp(): Express {
     ),
   );
 
-  // Ensure DB initialization & enforce production MongoDB readiness gate
-  app.use('/api', async (_req, _res, next) => {
+  // Ensure DB initialization & enforce production MongoDB readiness gate (skip on /api/health)
+  app.use('/api', async (req, _res, next) => {
+    if (req.path === '/health') {
+      next();
+      return;
+    }
     try {
       await db.ensureInitialized();
       next();

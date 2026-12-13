@@ -8,7 +8,11 @@ import { cartRepository, userRepository } from '../repositories';
 import { resolveSessionFromRequest, stripDollarKeys } from '../security';
 import { adminOpsService } from '../services/adminOpsService';
 import { catalogService } from '../services/catalogService';
-import { buildPublicHealth } from '../services/systemHealth';
+import {
+  buildBasicApiHealth,
+  buildDatabaseHealth,
+  buildPublicHealth,
+} from '../services/systemHealth';
 import { asyncHandler, toPublicCustomer } from '../utils';
 import { cartSyncSchema, reviewSchema, trackEventSchema, trackVisitSchema } from '../validators';
 
@@ -19,11 +23,12 @@ export const storefrontController = {
   }),
 
   getLegacyHealth: asyncHandler(async (_req, res) => {
-    res.json({
-      ok: true,
-      brand: db.state.settings.brandName,
-      integrations: db.getIntegrationStatus(),
-    });
+    res.status(200).json(buildBasicApiHealth());
+  }),
+
+  getDatabaseHealth: asyncHandler(async (req, res) => {
+    const payload = await buildDatabaseHealth(req);
+    res.status(payload.ok ? 200 : 503).json(payload);
   }),
 
   getBootstrap: asyncHandler(async (req, res) => {

@@ -19,7 +19,9 @@ import { logStructured } from './observability';
 export function requireDatabaseReady(req: Request, _res: Response, next: NextFunction): void {
   if (
     req.path === '/health' ||
+    req.path === '/health/db' ||
     req.path === '/v1/health' ||
+    req.path === '/v1/health/db' ||
     req.path === '/v1/admin/system-health' ||
     req.path === '/admin/system-health'
   ) {

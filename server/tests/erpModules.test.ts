@@ -233,9 +233,13 @@ describe('Brelvano ERP: Combos, Order Lifecycle, Wholesalers, Purchases & Invent
       }),
     });
     assert.equal(orderRes.status, 201);
-    const createdOrder = ((await orderRes.json()) as {
+    const createJson = (await orderRes.json()) as {
       order: { id: string; orderNumber: string; customerNote?: string; comboDetails?: Array<{ comboId: string }> };
-    }).order;
+      deliveryConfirmToken: string;
+    };
+    const createdOrder = createJson.order;
+    const deliveryConfirmToken = createJson.deliveryConfirmToken;
+    assert.ok(deliveryConfirmToken);
     assert.equal(createdOrder.customerNote, 'Please call before arrival');
     assert.equal(createdOrder.comboDetails?.length, 1);
 
@@ -290,18 +294,25 @@ describe('Brelvano ERP: Combos, Order Lifecycle, Wholesalers, Purchases & Invent
         internalNote?: string;
         shippedAt?: string;
       };
-      statusRecords: Array<{ newStatus: string }>;
+      statusRecords: Array<{ status: string }>;
     };
     assert.equal(detailJson.order.status, 'Out for Delivery');
     assert.equal(detailJson.order.trackingUrl, 'https://steadfast.com.bd/track/STF-998811');
     assert.equal(detailJson.order.internalNote, 'VIP concierge priority');
     assert.ok(detailJson.order.shippedAt);
-    assert.ok(detailJson.statusRecords.some((r) => r.newStatus === 'Packed'));
-    assert.ok(detailJson.statusRecords.some((r) => r.newStatus === 'Out for Delivery'));
+    assert.ok(detailJson.statusRecords.some((r) => r.status === 'Packed'));
+    assert.ok(detailJson.statusRecords.some((r) => r.status === 'Out for Delivery'));
 
-    // Verify Public Tracking endpoint masks PII while showing timeline, trackingUrl, ETA & customerNote
+    // Verify Public Tracking endpoint masks customerNote without token and reveals it for authorized token holder
+    const publicTrackRes = await fetch(`${baseUrl}/api/v1/orders/track/${createdOrder.orderNumber}`);
+    assert.equal(publicTrackRes.status, 200);
+    const publicTrackJson = (await publicTrackRes.json()) as {
+      order: { status: string; customerNote?: string };
+    };
+    assert.equal(publicTrackJson.order.customerNote, undefined);
+
     const trackRes = await fetch(
-      `${baseUrl}/api/v1/orders/track/${createdOrder.orderNumber}?email=${encodeURIComponent('farhana@example.com')}`,
+      `${baseUrl}/api/v1/orders/track/${createdOrder.orderNumber}?token=${encodeURIComponent(deliveryConfirmToken)}`,
     );
     assert.equal(trackRes.status, 200);
     const trackJson = (await trackRes.json()) as {
@@ -453,7 +464,7 @@ describe('Brelvano ERP: Combos, Order Lifecycle, Wholesalers, Purchases & Invent
       headers: adminHeaders(cookiePair),
       body: JSON.stringify({}),
     });
-    assert.equal(rcvDup.status, 400);
+    assert.equal(rcvDup.status, 409);
 
     // 5. Record another supplier payment and inspect Clickable Wholesaler Profile
     const payRes = await fetch(`${baseUrl}/api/v1/admin/wholesalers/${wholesaler.id}/payments`, {
@@ -478,10 +489,10 @@ describe('Brelvano ERP: Combos, Order Lifecycle, Wholesalers, Purchases & Invent
       financialSummary: { totalPurchaseAmount: number; totalPaid: number; outstandingDue: number };
       purchaseHistory: Array<{ id: string }>;
       supplierPayments: Array<{ amount: number }>;
-      productHistory: Array<{ variantId: string; totalPurchasedQty: number; lastPurchasePrice: number }>;
+      productHistory: Array<{ variantId: string; totalPurchased: number; lastUnitCost: number }>;
     };
     assert.ok(profile.quickActions.telUrl?.startsWith('tel:'));
-    assert.equal(profile.quickActions.whatsappUrl, null, 'Empty WhatsApp must hide WhatsApp action');
+    assert.equal(profile.quickActions.whatsappUrl, '', 'Empty WhatsApp must hide WhatsApp action');
     assert.equal(profile.quickActions.facebookUrl, 'https://facebook.com/bengalsilkbd');
     assert.equal(profile.quickActions.mailtoUrl, 'mailto:sales@bengalsilk.bd');
     assert.equal(profile.financialSummary.totalPurchaseAmount, 35500);
@@ -489,8 +500,8 @@ describe('Brelvano ERP: Combos, Order Lifecycle, Wholesalers, Purchases & Invent
     assert.equal(profile.financialSummary.outstandingDue, 21500);
     assert.equal(profile.purchaseHistory.length, 1);
     assert.equal(profile.supplierPayments.length, 2);
-    assert.equal(profile.productHistory[0].totalPurchasedQty, 10);
-    assert.equal(profile.productHistory[0].lastPurchasePrice, 3500);
+    assert.equal(profile.productHistory[0].totalPurchased, 10);
+    assert.equal(profile.productHistory[0].lastUnitCost, 3500);
 
     // 6. Record Damaged Stock & Supplier Return movements and check Inventory Overview + Ledger
     const dmgRes = await fetch(`${baseUrl}/api/v1/admin/inventory/movements`, {
@@ -530,7 +541,7 @@ describe('Brelvano ERP: Combos, Order Lifecycle, Wholesalers, Purchases & Invent
         variantId: string;
         totalPurchased: number;
         damagedStock: number;
-        returnedStock: number;
+        supplierReturnedStock: number;
         currentAvailableStock: number;
       }>;
     };
@@ -538,7 +549,7 @@ describe('Brelvano ERP: Combos, Order Lifecycle, Wholesalers, Purchases & Invent
     assert.ok(blazerRow);
     assert.equal(blazerRow.totalPurchased, 10);
     assert.equal(blazerRow.damagedStock, 1);
-    assert.equal(blazerRow.returnedStock, 2);
+    assert.equal(blazerRow.supplierReturnedStock, 2);
     // Initial stock 14 + 10 received - 1 damaged - 2 returned = 21
     assert.equal(blazerRow.currentAvailableStock, 21);
 

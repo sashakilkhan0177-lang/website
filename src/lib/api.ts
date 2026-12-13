@@ -102,6 +102,21 @@ export function getAttribution(): AttributionContext {
   return cachedAttribution || initAttributionFromUrl();
 }
 
+export function resolveApiUrl(pathOrUrl: string): string {
+  const cleanPath = String(pathOrUrl || '').trim();
+  if (/^https?:\/\//i.test(cleanPath)) return cleanPath;
+  const normalizedPath = cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`;
+  const dedupedPath = normalizedPath.replace(/^\/api\/api(\/|$)/, '/api$1');
+  const envBase = String(import.meta.env.VITE_API_BASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '')
+    .replace(/\/api$/i, '');
+  if (envBase && /^https?:\/\//i.test(envBase) && !/localhost|127\.0\.0\.1/i.test(envBase)) {
+    return `${envBase}${dedupedPath}`;
+  }
+  return dedupedPath;
+}
+
 export async function apiFetch<T>(
   url: string,
   options: RequestInit & { auth?: 'customer' | 'admin' | 'none' } = {},
@@ -118,7 +133,11 @@ export async function apiFetch<T>(
     finalHeaders.Authorization = `Bearer ${adminToken}`;
   }
 
-  const res = await fetch(url, { credentials: 'include', ...rest, headers: finalHeaders });
+  const res = await fetch(resolveApiUrl(url), {
+    credentials: 'include',
+    ...rest,
+    headers: finalHeaders,
+  });
   const contentType = res.headers.get('content-type') || '';
   const payload = contentType.includes('application/json') ? await res.json() : await res.text();
   if (!res.ok) {

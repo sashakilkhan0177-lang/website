@@ -1,93 +1,58 @@
-var __create = Object.create;
-var __defProp = Object.defineProperty;
-var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
-var __getOwnPropNames = Object.getOwnPropertyNames;
-var __getProtoOf = Object.getPrototypeOf;
-var __hasOwnProp = Object.prototype.hasOwnProperty;
-var __export = (target, all) => {
-  for (var name in all)
-    __defProp(target, name, { get: all[name], enumerable: true });
-};
-var __copyProps = (to, from, except, desc) => {
-  if (from && typeof from === "object" || typeof from === "function") {
-    for (let key of __getOwnPropNames(from))
-      if (!__hasOwnProp.call(to, key) && key !== except)
-        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
-  }
-  return to;
-};
-var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
-  // If the importer is in node compatibility mode or this is not an ESM
-  // file that has been converted to a CommonJS file using a Babel-
-  // compatible transform (i.e. "__esModule" has not been set), then set
-  // "default" to the CommonJS "module.exports" for node compatibility.
-  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
-  mod
-));
-var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
-
-// server/vercelEntry.ts
-var vercelEntry_exports = {};
-__export(vercelEntry_exports, {
-  default: () => handler
-});
-module.exports = __toCommonJS(vercelEntry_exports);
-
 // config/env.ts
-var import_zod = require("zod");
-var optionalUrl = import_zod.z.string().trim().refine((v) => !v || /^https?:\/\//i.test(v), "Must be a valid http(s) URL");
-var envSchema = import_zod.z.object({
-  NODE_ENV: import_zod.z.enum(["development", "test", "production"]).default("development"),
-  PORT: import_zod.z.coerce.number().int().min(1).max(65535).default(3e3),
+import { z } from "zod";
+var optionalUrl = z.string().trim().refine((v) => !v || /^https?:\/\//i.test(v), "Must be a valid http(s) URL");
+var envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3e3),
   APP_URL: optionalUrl.default(""),
   API_BASE_URL: optionalUrl.default(""),
   FRONTEND_URL: optionalUrl.default(""),
-  ALLOWED_ORIGINS: import_zod.z.string().default(""),
-  MOBILE_ALLOWED_ORIGINS: import_zod.z.string().default(""),
-  MONGODB_URI: import_zod.z.string().trim().refine(
+  ALLOWED_ORIGINS: z.string().default(""),
+  MOBILE_ALLOWED_ORIGINS: z.string().default(""),
+  MONGODB_URI: z.string().trim().refine(
     (v) => !v || /^mongodb(\+srv)?:\/\//i.test(v),
     "MONGODB_URI must start with mongodb:// or mongodb+srv://"
   ).default(""),
-  MONGODB_DB_NAME: import_zod.z.string().trim().min(1).max(64).default("brelvano"),
-  ALLOW_LOCAL_DEV_STORAGE: import_zod.z.string().trim().default(""),
-  CLOUDINARY_CLOUD_NAME: import_zod.z.string().trim().default(""),
-  CLOUDINARY_API_KEY: import_zod.z.string().trim().default(""),
-  CLOUDINARY_API_SECRET: import_zod.z.string().trim().default(""),
-  CLOUDINARY_UPLOAD_FOLDER: import_zod.z.string().trim().default("brelvano/products"),
-  RESEND_API_KEY: import_zod.z.string().trim().default(""),
-  EMAIL_FROM: import_zod.z.string().trim().default(""),
-  RESEND_FROM_EMAIL: import_zod.z.string().trim().default(""),
-  ADMIN_NOTIFICATION_EMAIL: import_zod.z.string().trim().default(""),
-  ADMIN_EMAIL: import_zod.z.string().trim().refine((v) => !v || import_zod.z.string().email().safeParse(v).success, "ADMIN_EMAIL must be a valid email").default(""),
-  ADMIN_PASSWORD: import_zod.z.string().default(""),
-  ADMIN_PASSCODE: import_zod.z.string().trim().default(""),
-  SESSION_SECRET: import_zod.z.string().trim().default(""),
-  JWT_SECRET: import_zod.z.string().trim().default(""),
-  ENCRYPTION_KEY: import_zod.z.string().trim().refine((v) => !v || v.length >= 32, "ENCRYPTION_KEY must be at least 32 characters long when provided").default(""),
-  REDIS_URL: import_zod.z.string().trim().refine((v) => !v || /^rediss?:\/\//i.test(v), "REDIS_URL must start with redis:// or rediss://").default(""),
-  RATE_LIMIT_WINDOW_MS: import_zod.z.coerce.number().int().min(1e3).max(36e5).default(6e4),
-  RATE_LIMIT_MAX_REQUESTS: import_zod.z.coerce.number().int().min(10).max(1e4).default(120),
-  MOBILE_API_KEY_SECRET: import_zod.z.string().trim().default(""),
-  MOBILE_APP_API_KEY: import_zod.z.string().trim().default(""),
-  MOBILE_SESSION_TTL: import_zod.z.coerce.number().int().min(6e4).max(1e3 * 60 * 60 * 24 * 90).default(1e3 * 60 * 60 * 24 * 30),
-  PAYMENT_BKASH_ENABLED: import_zod.z.string().trim().default("true"),
-  PAYMENT_NAGAD_ENABLED: import_zod.z.string().trim().default("true"),
-  PAYMENT_CARD_ENABLED: import_zod.z.string().trim().default("true"),
-  PAYMENT_COD_ENABLED: import_zod.z.string().trim().default("true"),
-  BKASH_APP_KEY: import_zod.z.string().trim().default(""),
-  BKASH_APP_SECRET: import_zod.z.string().trim().default(""),
-  BKASH_USERNAME: import_zod.z.string().trim().default(""),
-  BKASH_PASSWORD: import_zod.z.string().trim().default(""),
-  NAGAD_MERCHANT_ID: import_zod.z.string().trim().default(""),
-  NAGAD_PUBLIC_KEY: import_zod.z.string().trim().default(""),
-  NAGAD_PRIVATE_KEY: import_zod.z.string().trim().default(""),
-  SMS_PROVIDER_API_KEY: import_zod.z.string().trim().default(""),
-  SMS_SENDER_ID: import_zod.z.string().trim().default(""),
-  GOOGLE_ANALYTICS_ID: import_zod.z.string().trim().default(""),
-  GA4_MEASUREMENT_ID: import_zod.z.string().trim().default(""),
-  META_PIXEL_ID: import_zod.z.string().trim().default(""),
-  TIKTOK_PIXEL_ID: import_zod.z.string().trim().default(""),
-  GSC_VERIFICATION_CODE: import_zod.z.string().trim().default("")
+  MONGODB_DB_NAME: z.string().trim().min(1).max(64).default("brelvano"),
+  ALLOW_LOCAL_DEV_STORAGE: z.string().trim().default(""),
+  CLOUDINARY_CLOUD_NAME: z.string().trim().default(""),
+  CLOUDINARY_API_KEY: z.string().trim().default(""),
+  CLOUDINARY_API_SECRET: z.string().trim().default(""),
+  CLOUDINARY_UPLOAD_FOLDER: z.string().trim().default("brelvano/products"),
+  RESEND_API_KEY: z.string().trim().default(""),
+  EMAIL_FROM: z.string().trim().default(""),
+  RESEND_FROM_EMAIL: z.string().trim().default(""),
+  ADMIN_NOTIFICATION_EMAIL: z.string().trim().default(""),
+  ADMIN_EMAIL: z.string().trim().refine((v) => !v || z.string().email().safeParse(v).success, "ADMIN_EMAIL must be a valid email").default(""),
+  ADMIN_PASSWORD: z.string().default(""),
+  ADMIN_PASSCODE: z.string().trim().default(""),
+  SESSION_SECRET: z.string().trim().default(""),
+  JWT_SECRET: z.string().trim().default(""),
+  ENCRYPTION_KEY: z.string().trim().refine((v) => !v || v.length >= 32, "ENCRYPTION_KEY must be at least 32 characters long when provided").default(""),
+  REDIS_URL: z.string().trim().refine((v) => !v || /^rediss?:\/\//i.test(v), "REDIS_URL must start with redis:// or rediss://").default(""),
+  RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1e3).max(36e5).default(6e4),
+  RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(10).max(1e4).default(120),
+  MOBILE_API_KEY_SECRET: z.string().trim().default(""),
+  MOBILE_APP_API_KEY: z.string().trim().default(""),
+  MOBILE_SESSION_TTL: z.coerce.number().int().min(6e4).max(1e3 * 60 * 60 * 24 * 90).default(1e3 * 60 * 60 * 24 * 30),
+  PAYMENT_BKASH_ENABLED: z.string().trim().default("true"),
+  PAYMENT_NAGAD_ENABLED: z.string().trim().default("true"),
+  PAYMENT_CARD_ENABLED: z.string().trim().default("true"),
+  PAYMENT_COD_ENABLED: z.string().trim().default("true"),
+  BKASH_APP_KEY: z.string().trim().default(""),
+  BKASH_APP_SECRET: z.string().trim().default(""),
+  BKASH_USERNAME: z.string().trim().default(""),
+  BKASH_PASSWORD: z.string().trim().default(""),
+  NAGAD_MERCHANT_ID: z.string().trim().default(""),
+  NAGAD_PUBLIC_KEY: z.string().trim().default(""),
+  NAGAD_PRIVATE_KEY: z.string().trim().default(""),
+  SMS_PROVIDER_API_KEY: z.string().trim().default(""),
+  SMS_SENDER_ID: z.string().trim().default(""),
+  GOOGLE_ANALYTICS_ID: z.string().trim().default(""),
+  GA4_MEASUREMENT_ID: z.string().trim().default(""),
+  META_PIXEL_ID: z.string().trim().default(""),
+  TIKTOK_PIXEL_ID: z.string().trim().default(""),
+  GSC_VERIFICATION_CODE: z.string().trim().default("")
 });
 var DEV_ONLY_SIGNING_SECRET = "brelvano-local-dev-session-secret-not-for-production";
 function parseBoolFlag(raw, fallback = true) {
@@ -259,13 +224,13 @@ function getConfigStatusSummary(rawEnv = process.env) {
 }
 
 // server/app.ts
-var import_crypto12 = __toESM(require("crypto"), 1);
-var import_express2 = __toESM(require("express"), 1);
+import crypto15 from "crypto";
+import express2 from "express";
 
 // server/db.ts
-var import_crypto2 = __toESM(require("crypto"), 1);
-var import_fs = __toESM(require("fs"), 1);
-var import_path = __toESM(require("path"), 1);
+import crypto2 from "crypto";
+import fs from "fs";
+import path from "path";
 
 // src/shared/commerce.ts
 var ALL_TRAFFIC_PLATFORMS = [
@@ -779,11 +744,14 @@ var ROLE_PERMISSIONS = {
   "Super Admin": [
     "analytics:read",
     "products:write",
+    "combos:write",
     "categories:write",
     "orders:read",
     "orders:write",
     "payments:verify",
     "inventory:write",
+    "wholesalers:read",
+    "wholesalers:write",
     "customers:read",
     "customers:write",
     "marketing:write",
@@ -796,11 +764,14 @@ var ROLE_PERMISSIONS = {
   Admin: [
     "analytics:read",
     "products:write",
+    "combos:write",
     "categories:write",
     "orders:read",
     "orders:write",
     "payments:verify",
     "inventory:write",
+    "wholesalers:read",
+    "wholesalers:write",
     "customers:read",
     "customers:write",
     "marketing:write",
@@ -809,16 +780,25 @@ var ROLE_PERMISSIONS = {
     "reports:export",
     "settings:write"
   ],
-  "Product Manager": ["analytics:read", "products:write", "categories:write", "inventory:write"],
+  "Product Manager": [
+    "analytics:read",
+    "products:write",
+    "combos:write",
+    "categories:write",
+    "inventory:write",
+    "wholesalers:read",
+    "wholesalers:write"
+  ],
   "Order Manager": [
     "analytics:read",
     "orders:read",
     "orders:write",
     "payments:verify",
     "inventory:write",
+    "wholesalers:read",
     "reports:export"
   ],
-  "Marketing Manager": ["analytics:read", "marketing:write", "reports:export"],
+  "Marketing Manager": ["analytics:read", "combos:write", "marketing:write", "reports:export"],
   "Customer Support": [
     "orders:read",
     "orders:write",
@@ -988,7 +968,7 @@ function resolveActivePopup(popups, globalEnabled = true, nowMs = Date.now()) {
 }
 
 // server/models/index.ts
-var import_mongoose = __toESM(require("mongoose"), 1);
+import mongoose, { Schema } from "mongoose";
 var BRELVANO_MONGOOSE_COLLECTIONS = [
   "users",
   "products",
@@ -1011,7 +991,7 @@ var BRELVANO_MONGOOSE_COLLECTIONS = [
   "sessions",
   "mobileApiKeys"
 ];
-var addressSubSchema = new import_mongoose.Schema(
+var addressSubSchema = new Schema(
   {
     fullName: { type: String, required: true, trim: true, maxlength: 120 },
     phone: { type: String, required: true, trim: true, maxlength: 30 },
@@ -1023,7 +1003,7 @@ var addressSubSchema = new import_mongoose.Schema(
   },
   { _id: false }
 );
-var productVariantSubSchema = new import_mongoose.Schema(
+var productVariantSubSchema = new Schema(
   {
     id: { type: String, required: true },
     color: { type: String, required: true, trim: true },
@@ -1037,7 +1017,7 @@ var productVariantSubSchema = new import_mongoose.Schema(
   },
   { _id: false }
 );
-var userSchema = new import_mongoose.Schema(
+var userSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 100 },
@@ -1068,14 +1048,14 @@ var userSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "users" }
 );
-var productSchema = new import_mongoose.Schema(
+var productSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 160 },
     slug: { type: String, required: true, unique: true, trim: true, index: true },
     sku: { type: String, required: true, unique: true, trim: true, index: true },
     brand: { type: String, default: "Brelvano", trim: true, index: true },
-    categoryRef: { type: import_mongoose.Schema.Types.ObjectId, ref: "Category", index: true },
+    categoryRef: { type: Schema.Types.ObjectId, ref: "Category", index: true },
     categoryId: { type: String, required: true, index: true },
     subcategory: { type: String, required: true, trim: true, index: true },
     description: { type: String, required: true, maxlength: 4e3 },
@@ -1083,7 +1063,7 @@ var productSchema = new import_mongoose.Schema(
     discountedPrice: { type: Number, required: true, min: 0, index: true },
     images: { type: [String], default: [] },
     variants: { type: [productVariantSubSchema], default: [] },
-    specifications: { type: import_mongoose.Schema.Types.Mixed, default: {} },
+    specifications: { type: Schema.Types.Mixed, default: {} },
     sizeSelectionEnabled: { type: Boolean, default: true },
     status: { type: String, enum: ["Active", "Draft", "Archived"], default: "Active", index: true },
     featured: { type: Boolean, default: false, index: true },
@@ -1099,7 +1079,7 @@ var productSchema = new import_mongoose.Schema(
 );
 productSchema.index({ categoryId: 1, subcategory: 1, status: 1, discountedPrice: 1 });
 productSchema.index({ name: "text", description: "text", brand: "text", subcategory: "text", sku: "text" });
-var categorySchema = new import_mongoose.Schema(
+var categorySchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 100 },
@@ -1115,10 +1095,10 @@ var categorySchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "categories" }
 );
-var subcategorySchema = new import_mongoose.Schema(
+var subcategorySchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
-    categoryRef: { type: import_mongoose.Schema.Types.ObjectId, ref: "Category", index: true },
+    categoryRef: { type: Schema.Types.ObjectId, ref: "Category", index: true },
     categoryId: { type: String, required: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 100 },
     slug: { type: String, required: true, lowercase: true, trim: true },
@@ -1128,18 +1108,19 @@ var subcategorySchema = new import_mongoose.Schema(
   { timestamps: true, collection: "subcategories" }
 );
 subcategorySchema.index({ categoryId: 1, slug: 1 }, { unique: true });
-var orderSchema = new import_mongoose.Schema(
+var orderSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     orderNumber: { type: String, required: true, unique: true, uppercase: true, index: true },
-    userRef: { type: import_mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+    userRef: { type: Schema.Types.ObjectId, ref: "User", index: true },
     userId: { type: String, default: null, index: true },
     customerName: { type: String, required: true, trim: true },
     customerEmail: { type: String, required: true, lowercase: true, trim: true, index: true },
     customerPhone: { type: String, required: true, trim: true },
     shippingAddress: { type: addressSubSchema, required: true },
     billingAddress: { type: addressSubSchema, required: true },
-    items: { type: [import_mongoose.Schema.Types.Mixed], required: true },
+    items: { type: [Schema.Types.Mixed], required: true },
+    comboDetails: { type: [Schema.Types.Mixed], default: [] },
     subtotal: { type: Number, required: true, min: 0 },
     discountAmount: { type: Number, default: 0, min: 0 },
     couponCode: { type: String, default: null },
@@ -1156,7 +1137,7 @@ var orderSchema = new import_mongoose.Schema(
     paymentVerifiedBy: { type: String },
     paymentVerifiedAt: { type: String },
     paymentRejectionReason: { type: String },
-    paymentHistory: { type: [import_mongoose.Schema.Types.Mixed], default: [] },
+    paymentHistory: { type: [Schema.Types.Mixed], default: [] },
     deliveryConfirmTokenHash: { type: String },
     deliveryConfirmTokenExpiresAt: { type: String },
     deliveryConfirmTokenUsedAt: { type: String },
@@ -1167,7 +1148,9 @@ var orderSchema = new import_mongoose.Schema(
         "Pending",
         "Confirmed",
         "Processing",
+        "Packed",
         "Shipped",
+        "Out for Delivery",
         "Delivered",
         "Cancelled",
         "Returned",
@@ -1179,22 +1162,31 @@ var orderSchema = new import_mongoose.Schema(
     deliveryZone: { type: String, enum: ["Inside Dhaka", "Outside Dhaka"], required: true },
     courierName: { type: String, default: "Steadfast Express" },
     trackingCode: { type: String, required: true, index: true },
+    trackingUrl: { type: String },
+    shippedAt: { type: String },
+    deliveredAt: { type: String },
+    estimatedDeliveryDate: { type: String },
+    customerNote: { type: String, maxlength: 500 },
+    internalNote: { type: String, maxlength: 1e3 },
+    inventoryDeducted: { type: Boolean, default: true },
+    inventoryRestocked: { type: Boolean, default: false },
     sessionId: { type: String, index: true },
     firstTouchSource: { type: String, default: "Direct Traffic" },
     lastTouchSource: { type: String, default: "Direct Traffic" },
     utmCampaign: { type: String },
     idempotencyKey: { type: String, sparse: true, unique: true },
-    statusHistory: { type: [import_mongoose.Schema.Types.Mixed], default: [] }
+    statusHistory: { type: [Schema.Types.Mixed], default: [] }
   },
   { timestamps: true, collection: "orders" }
 );
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ customerEmail: 1, createdAt: -1 });
-var paymentSchema = new import_mongoose.Schema(
+orderSchema.index({ customerPhone: 1, createdAt: -1 });
+var paymentSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     orderId: { type: String, required: true, index: true },
-    orderRef: { type: import_mongoose.Schema.Types.ObjectId, ref: "Order", index: true },
+    orderRef: { type: Schema.Types.ObjectId, ref: "Order", index: true },
     orderNumber: { type: String, required: true, index: true },
     idempotencyKey: { type: String, required: true, unique: true },
     provider: { type: String, enum: ["Cash on Delivery", "bKash", "Nagad", "Card"], required: true },
@@ -1214,7 +1206,7 @@ var paymentSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "payments" }
 );
-var couponSchema = new import_mongoose.Schema(
+var couponSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     code: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
@@ -1230,12 +1222,12 @@ var couponSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "coupons" }
 );
-var reviewSchema = new import_mongoose.Schema(
+var reviewSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
-    productRef: { type: import_mongoose.Schema.Types.ObjectId, ref: "Product", index: true },
+    productRef: { type: Schema.Types.ObjectId, ref: "Product", index: true },
     productId: { type: String, required: true, index: true },
-    userRef: { type: import_mongoose.Schema.Types.ObjectId, ref: "User" },
+    userRef: { type: Schema.Types.ObjectId, ref: "User" },
     userId: { type: String, default: null },
     orderNumber: { type: String, uppercase: true, trim: true, index: true },
     customerName: { type: String, required: true, trim: true },
@@ -1256,18 +1248,18 @@ reviewSchema.index(
     partialFilterExpression: { orderNumber: { $type: "string", $gt: "" } }
   }
 );
-var wishlistSchema = new import_mongoose.Schema(
+var wishlistSchema = new Schema(
   {
-    userRef: { type: import_mongoose.Schema.Types.ObjectId, ref: "User" },
+    userRef: { type: Schema.Types.ObjectId, ref: "User" },
     userId: { type: String, required: true, unique: true, index: true },
     productIds: { type: [String], default: [] }
   },
   { timestamps: true, collection: "wishlists" }
 );
-var addressCollectionSchema = new import_mongoose.Schema(
+var addressCollectionSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
-    userRef: { type: import_mongoose.Schema.Types.ObjectId, ref: "User", index: true },
+    userRef: { type: Schema.Types.ObjectId, ref: "User", index: true },
     userId: { type: String, required: true, index: true },
     label: { type: String, default: "Primary", maxlength: 40 },
     isDefault: { type: Boolean, default: false },
@@ -1281,7 +1273,7 @@ var addressCollectionSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "addresses" }
 );
-var notificationSchema = new import_mongoose.Schema(
+var notificationSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     channel: { type: String, enum: ["Email", "SMS", "System", "Push"], default: "Email" },
@@ -1297,7 +1289,7 @@ var notificationSchema = new import_mongoose.Schema(
   },
   { collection: "notifications" }
 );
-var auditLogSchema = new import_mongoose.Schema(
+var auditLogSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     adminEmail: { type: String, required: true, index: true },
@@ -1311,18 +1303,18 @@ var auditLogSchema = new import_mongoose.Schema(
   { collection: "auditLogs" }
 );
 auditLogSchema.index({ adminEmail: 1, timestamp: -1 });
-var cartSchema = new import_mongoose.Schema(
+var cartSchema = new Schema(
   {
     sessionId: { type: String, required: true, unique: true, index: true },
     userId: { type: String, index: true },
     email: { type: String, lowercase: true, trim: true },
-    items: { type: [import_mongoose.Schema.Types.Mixed], default: [] },
+    items: { type: [Schema.Types.Mixed], default: [] },
     converted: { type: Boolean, default: false, index: true },
     updatedAt: { type: Date, default: Date.now, expires: 60 * 60 * 24 * 30 }
   },
   { collection: "carts" }
 );
-var inventoryTransactionSchema = new import_mongoose.Schema(
+var inventoryTransactionSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     productId: { type: String, required: true, index: true },
@@ -1335,12 +1327,35 @@ var inventoryTransactionSchema = new import_mongoose.Schema(
     previousStock: { type: Number, required: true, min: 0 },
     newStock: { type: Number, required: true, min: 0 },
     reason: { type: String, required: true },
-    actor: { type: String, required: true }
+    actor: { type: String, required: true },
+    transactionType: {
+      type: String,
+      enum: [
+        "Purchase Received",
+        "Customer Sale",
+        "Combo Sale",
+        "Customer Return",
+        "Order Cancellation",
+        "Stock Adjustment",
+        "Damaged Stock",
+        "Supplier Return"
+      ],
+      index: true
+    },
+    quantityAdded: { type: Number, min: 0 },
+    quantityDeducted: { type: Number, min: 0 },
+    relatedOrderId: { type: String, index: true },
+    relatedPurchaseId: { type: String, index: true },
+    relatedComboId: { type: String, index: true },
+    wholesalerId: { type: String, index: true },
+    unitCost: { type: Number, min: 0 },
+    notes: { type: String, maxlength: 500 }
   },
   { timestamps: true, collection: "inventoryTransactions" }
 );
 inventoryTransactionSchema.index({ productId: 1, variantId: 1, createdAt: -1 });
-var campaignSchema = new import_mongoose.Schema(
+inventoryTransactionSchema.index({ transactionType: 1, createdAt: -1 });
+var campaignSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     name: { type: String, required: true, trim: true },
@@ -1359,14 +1374,14 @@ var campaignSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "campaigns" }
 );
-var storeSettingsSchema = new import_mongoose.Schema(
+var storeSettingsSchema = new Schema(
   {
     _key: { type: String, required: true, unique: true, default: "singleton" },
-    data: { type: import_mongoose.Schema.Types.Mixed, required: true }
+    data: { type: Schema.Types.Mixed, required: true }
   },
   { timestamps: true, collection: "storeSettings" }
 );
-var popupCampaignSchema = new import_mongoose.Schema(
+var popupCampaignSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 140 },
@@ -1396,7 +1411,7 @@ var popupCampaignSchema = new import_mongoose.Schema(
   },
   { collection: "popups" }
 );
-var deviceTokenSchema = new import_mongoose.Schema(
+var deviceTokenSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     pushToken: { type: String, required: true, unique: true, index: true },
@@ -1413,7 +1428,7 @@ var deviceTokenSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "deviceTokens" }
 );
-var sessionSchema = new import_mongoose.Schema(
+var sessionSchema = new Schema(
   {
     sid: { type: String, index: true },
     tokenHash: { type: String, required: true, unique: true, index: true },
@@ -1425,7 +1440,7 @@ var sessionSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "sessions" }
 );
-var mobileApiKeySchema = new import_mongoose.Schema(
+var mobileApiKeySchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     name: { type: String, required: true, trim: true },
@@ -1442,7 +1457,7 @@ var mobileApiKeySchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "mobileApiKeys" }
 );
-var adminUserSchema = new import_mongoose.Schema(
+var adminUserSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 100 },
@@ -1466,7 +1481,7 @@ var adminUserSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "adminUsers" }
 );
-var trafficEventSchema = new import_mongoose.Schema(
+var trafficEventSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     sessionId: { type: String, required: true, index: true },
@@ -1482,7 +1497,7 @@ var trafficEventSchema = new import_mongoose.Schema(
   },
   { collection: "trafficEvents" }
 );
-var analyticsEventSchema = new import_mongoose.Schema(
+var analyticsEventSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     sessionId: { type: String, required: true, index: true },
@@ -1503,7 +1518,7 @@ var analyticsEventSchema = new import_mongoose.Schema(
   },
   { collection: "analyticsEvents" }
 );
-var newsletterSubscriberSchema = new import_mongoose.Schema(
+var newsletterSubscriberSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
@@ -1512,7 +1527,7 @@ var newsletterSubscriberSchema = new import_mongoose.Schema(
   },
   { collection: "newsletterSubscribers" }
 );
-var loginHistorySchema = new import_mongoose.Schema(
+var loginHistorySchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
     email: { type: String, required: true, lowercase: true, index: true },
@@ -1523,7 +1538,7 @@ var loginHistorySchema = new import_mongoose.Schema(
   },
   { collection: "loginHistory" }
 );
-var systemMetaSchema = new import_mongoose.Schema(
+var systemMetaSchema = new Schema(
   {
     _key: { type: String, required: true, unique: true, default: "singleton" },
     adminClaimed: { type: Boolean, default: false },
@@ -1532,7 +1547,7 @@ var systemMetaSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "systemMeta" }
 );
-var passwordResetTokenSchema = new import_mongoose.Schema(
+var passwordResetTokenSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     userId: { type: String, required: true, index: true },
@@ -1542,7 +1557,7 @@ var passwordResetTokenSchema = new import_mongoose.Schema(
   },
   { timestamps: true, collection: "passwordResetTokens" }
 );
-var mediaAssetSchema = new import_mongoose.Schema(
+var mediaAssetSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
     publicId: { type: String, sparse: true, index: true },
@@ -1560,8 +1575,155 @@ var mediaAssetSchema = new import_mongoose.Schema(
   },
   { collection: "mediaAssets" }
 );
+var comboItemSubSchema = new Schema(
+  {
+    productId: { type: String, required: true },
+    variantId: { type: String, required: true },
+    quantity: { type: Number, required: true, min: 1 },
+    productName: { type: String },
+    variantLabel: { type: String },
+    sku: { type: String }
+  },
+  { _id: false }
+);
+var comboSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 160 },
+    slug: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    description: { type: String, default: "", maxlength: 3e3 },
+    image: { type: String, default: "" },
+    items: { type: [comboItemSubSchema], required: true },
+    regularPrice: { type: Number, required: true, min: 0 },
+    discountedPrice: { type: Number, required: true, min: 0 },
+    discountPercentage: { type: Number, default: 0, min: 0, max: 100 },
+    active: { type: Boolean, default: true, index: true },
+    featured: { type: Boolean, default: false, index: true },
+    startsAt: { type: String, default: null },
+    endsAt: { type: String, default: null },
+    deletedAt: { type: Date, default: null, index: true }
+  },
+  { timestamps: true, collection: "combos" }
+);
+var wholesalerSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 120, index: true },
+    companyName: { type: String, required: true, trim: true, maxlength: 160, index: true },
+    contactPerson: { type: String, trim: true, maxlength: 120 },
+    phone: { type: String, required: true, trim: true, maxlength: 40, index: true },
+    whatsappNumber: { type: String, trim: true, maxlength: 40 },
+    facebookUrl: { type: String, trim: true, maxlength: 300 },
+    email: { type: String, trim: true, lowercase: true, maxlength: 150 },
+    address: { type: String, required: true, trim: true, maxlength: 300 },
+    paymentTerms: { type: String, trim: true, maxlength: 160 },
+    notes: { type: String, trim: true, maxlength: 1e3 },
+    active: { type: Boolean, default: true, index: true }
+  },
+  { timestamps: true, collection: "wholesalers" }
+);
+var purchaseItemSubSchema = new Schema(
+  {
+    productId: { type: String, required: true },
+    variantId: { type: String, required: true },
+    productName: { type: String, required: true },
+    sku: { type: String, required: true },
+    color: { type: String, required: true },
+    size: { type: String, required: true },
+    orderedQuantity: { type: Number, required: true, min: 1 },
+    receivedQuantity: { type: Number, default: 0, min: 0 },
+    unitCost: { type: Number, required: true, min: 0 },
+    totalCost: { type: Number, required: true, min: 0 },
+    note: { type: String, maxlength: 300 }
+  },
+  { _id: false }
+);
+var purchaseSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    purchaseNumber: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
+    invoiceNumber: { type: String, trim: true, maxlength: 80 },
+    wholesalerId: { type: String, required: true, index: true },
+    wholesalerName: { type: String, required: true, trim: true },
+    purchaseDate: { type: String, required: true, index: true },
+    expectedDeliveryDate: { type: String },
+    items: { type: [purchaseItemSubSchema], required: true },
+    additionalCost: { type: Number, default: 0, min: 0 },
+    subtotal: { type: Number, required: true, min: 0 },
+    totalCost: { type: Number, required: true, min: 0 },
+    status: {
+      type: String,
+      enum: ["Draft", "Pending", "Partially Received", "Received", "Cancelled"],
+      default: "Draft",
+      index: true
+    },
+    invoiceAttachment: { type: String },
+    notes: { type: String, maxlength: 1e3 },
+    receiveLogs: { type: [Schema.Types.Mixed], default: [] },
+    createdBy: { type: String, required: true }
+  },
+  { timestamps: true, collection: "purchases" }
+);
+purchaseSchema.index({ wholesalerId: 1, purchaseDate: -1 });
+var supplierPaymentSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    wholesalerId: { type: String, required: true, index: true },
+    purchaseId: { type: String, index: true },
+    purchaseNumber: { type: String },
+    amount: { type: Number, required: true, min: 0 },
+    paymentMethod: {
+      type: String,
+      enum: ["Cash", "Bank Transfer", "bKash", "Nagad", "Cheque", "Other"],
+      required: true
+    },
+    reference: { type: String, maxlength: 120 },
+    paymentDate: { type: String, required: true, index: true },
+    note: { type: String, maxlength: 400 },
+    recordedBy: { type: String, required: true }
+  },
+  { timestamps: true, collection: "supplierPayments" }
+);
+var purchaseLotSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    purchaseId: { type: String, required: true, index: true },
+    purchaseNumber: { type: String, required: true },
+    wholesalerId: { type: String, required: true, index: true },
+    wholesalerName: { type: String, required: true },
+    productId: { type: String, required: true, index: true },
+    variantId: { type: String, required: true, index: true },
+    sku: { type: String, required: true },
+    unitCost: { type: Number, required: true, min: 0 },
+    originalQuantity: { type: Number, required: true, min: 1 },
+    remainingQuantity: { type: Number, required: true, min: 0 },
+    soldQuantity: { type: Number, default: 0, min: 0 },
+    returnedQuantity: { type: Number, default: 0, min: 0 },
+    receivedAt: { type: String, required: true, index: true }
+  },
+  { collection: "purchaseLots" }
+);
+purchaseLotSchema.index({ variantId: 1, remainingQuantity: 1, receivedAt: 1 });
+var orderStatusHistorySchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    orderId: { type: String, required: true, index: true },
+    orderNumber: { type: String, required: true, index: true },
+    previousStatus: { type: String },
+    status: { type: String, required: true },
+    note: { type: String },
+    adminEmail: { type: String },
+    adminName: { type: String },
+    adminRole: { type: String },
+    courierName: { type: String },
+    trackingCode: { type: String },
+    trackingUrl: { type: String },
+    timestamp: { type: String, required: true, index: true }
+  },
+  { collection: "orderStatusHistory" }
+);
 function getOrCreateModel(name, schema) {
-  return import_mongoose.default.models[name] || import_mongoose.default.model(name, schema);
+  return mongoose.models[name] || mongoose.model(name, schema);
 }
 var UserModel = getOrCreateModel("User", userSchema);
 var ProductModel = getOrCreateModel("Product", productSchema);
@@ -1600,6 +1762,12 @@ var PasswordResetTokenModel = getOrCreateModel(
   passwordResetTokenSchema
 );
 var MediaAssetModel = getOrCreateModel("MediaAsset", mediaAssetSchema);
+var ComboModel = getOrCreateModel("Combo", comboSchema);
+var WholesalerModel = getOrCreateModel("Wholesaler", wholesalerSchema);
+var PurchaseModel = getOrCreateModel("Purchase", purchaseSchema);
+var SupplierPaymentModel = getOrCreateModel("SupplierPayment", supplierPaymentSchema);
+var PurchaseLotModel = getOrCreateModel("PurchaseLot", purchaseLotSchema);
+var OrderStatusHistoryModel = getOrCreateModel("OrderStatusHistory", orderStatusHistorySchema);
 var ALL_MONGOOSE_MODELS = {
   users: UserModel,
   products: ProductModel,
@@ -1631,11 +1799,17 @@ var EXTENDED_MONGOOSE_MODELS = {
   loginHistory: LoginHistoryModel,
   systemMeta: SystemMetaModel,
   passwordResetTokens: PasswordResetTokenModel,
-  mediaAssets: MediaAssetModel
+  mediaAssets: MediaAssetModel,
+  combos: ComboModel,
+  wholesalers: WholesalerModel,
+  purchases: PurchaseModel,
+  supplierPayments: SupplierPaymentModel,
+  purchaseLots: PurchaseLotModel,
+  orderStatusHistory: OrderStatusHistoryModel
 };
 
 // server/services/mongoLifecycle.ts
-var import_mongoose2 = __toESM(require("mongoose"), 1);
+import mongoose2 from "mongoose";
 var globalForMongo = globalThis;
 function getGlobalMongoCache() {
   if (!globalForMongo.__brelvanoMongo) {
@@ -1672,34 +1846,34 @@ var MongoLifecycleManager = class {
   attachListeners() {
     if (this.listenersAttached) return;
     this.listenersAttached = true;
-    import_mongoose2.default.connection.on("connected", () => {
+    mongoose2.connection.on("connected", () => {
       this.state = "connected";
       this.lastSuccessfulConnectionAt = (/* @__PURE__ */ new Date()).toISOString();
       this.lastError = null;
     });
-    import_mongoose2.default.connection.on("connecting", () => {
+    mongoose2.connection.on("connecting", () => {
       this.state = "connecting";
     });
-    import_mongoose2.default.connection.on("disconnected", () => {
+    mongoose2.connection.on("disconnected", () => {
       this.transactionsSupportedFlag = false;
       getGlobalMongoCache().indexesEnsured = false;
       if (this.state !== "error") {
         this.state = "disconnected";
       }
     });
-    import_mongoose2.default.connection.on("error", (err) => {
+    mongoose2.connection.on("error", (err) => {
       this.state = "error";
       this.transactionsSupportedFlag = false;
       this.lastError = sanitizeDatabaseError(err);
     });
   }
   async detectReplicaSetSupport() {
-    if (import_mongoose2.default.connection.readyState !== 1 || !import_mongoose2.default.connection.db) {
+    if (mongoose2.connection.readyState !== 1 || !mongoose2.connection.db) {
       this.transactionsSupportedFlag = false;
       return false;
     }
     try {
-      const hello = await import_mongoose2.default.connection.db.admin().command({ hello: 1 });
+      const hello = await mongoose2.connection.db.admin().command({ hello: 1 });
       this.transactionsSupportedFlag = Boolean(hello?.setName || hello?.msg === "isdbgrid");
     } catch {
       this.transactionsSupportedFlag = false;
@@ -1717,7 +1891,7 @@ var MongoLifecycleManager = class {
       this.transactionsSupportedFlag = false;
       return false;
     }
-    if (import_mongoose2.default.connection.readyState === 1) {
+    if (mongoose2.connection.readyState === 1) {
       this.state = "connected";
       if (!cache.indexesEnsured) {
         await this.ensureModelIndexes();
@@ -1733,7 +1907,7 @@ var MongoLifecycleManager = class {
     this.lastError = null;
     cache.connectPromise = (async () => {
       try {
-        await import_mongoose2.default.connect(uri, {
+        await mongoose2.connect(uri, {
           dbName,
           maxPoolSize: 10,
           minPoolSize: 0,
@@ -1764,9 +1938,9 @@ var MongoLifecycleManager = class {
   }
   async reconnect(overrideUri, overrideDbName) {
     this.reconnectAttempts += 1;
-    if (import_mongoose2.default.connection.readyState === 1) {
+    if (mongoose2.connection.readyState === 1) {
       try {
-        await import_mongoose2.default.connection.db?.admin().command({ ping: 1 });
+        await mongoose2.connection.db?.admin().command({ ping: 1 });
         return true;
       } catch {
         await this.disconnect().catch(() => {
@@ -1788,13 +1962,13 @@ var MongoLifecycleManager = class {
     cache.indexesEnsured = true;
   }
   get isConnected() {
-    return import_mongoose2.default.connection.readyState === 1;
+    return mongoose2.connection.readyState === 1;
   }
   get transactionsSupported() {
     return this.isConnected && this.transactionsSupportedFlag;
   }
   get nativeDb() {
-    return import_mongoose2.default.connection.readyState === 1 ? import_mongoose2.default.connection.db || null : null;
+    return mongoose2.connection.readyState === 1 ? mongoose2.connection.db || null : null;
   }
   get lastErrorMessage() {
     return this.lastError;
@@ -1827,10 +2001,10 @@ var MongoLifecycleManager = class {
         reconnectAttempts: this.reconnectAttempts
       };
     }
-    if (import_mongoose2.default.connection.readyState === 0) {
+    if (mongoose2.connection.readyState === 0) {
       await this.reconnect();
     }
-    if (import_mongoose2.default.connection.readyState === 2) {
+    if (mongoose2.connection.readyState === 2) {
       return {
         provider: "MongoDB Atlas",
         configured: true,
@@ -1848,7 +2022,7 @@ var MongoLifecycleManager = class {
         reconnectAttempts: this.reconnectAttempts
       };
     }
-    if (import_mongoose2.default.connection.readyState !== 1 || !import_mongoose2.default.connection.db) {
+    if (mongoose2.connection.readyState !== 1 || !mongoose2.connection.db) {
       this.state = "error";
       this.transactionsSupportedFlag = false;
       return {
@@ -1870,9 +2044,9 @@ var MongoLifecycleManager = class {
     }
     const start = Date.now();
     try {
-      await import_mongoose2.default.connection.db.admin().command({ ping: 1 });
+      await mongoose2.connection.db.admin().command({ ping: 1 });
       const latency = Date.now() - start;
-      const cols = await import_mongoose2.default.connection.db.listCollections({}, { nameOnly: true }).toArray();
+      const cols = await mongoose2.connection.db.listCollections({}, { nameOnly: true }).toArray();
       await this.detectReplicaSetSupport();
       this.state = "connected";
       this.lastSuccessfulConnectionAt = nowIso;
@@ -1882,7 +2056,7 @@ var MongoLifecycleManager = class {
         configured: true,
         status: "connected",
         statusBanner: "Database Perfectly Connected",
-        databaseName: import_mongoose2.default.connection.name || cfg.database.dbName || "brelvano",
+        databaseName: mongoose2.connection.name || cfg.database.dbName || "brelvano",
         pingOk: true,
         pingLatencyMs: latency,
         lastSuccessfulConnectionAt: this.lastSuccessfulConnectionAt,
@@ -1902,7 +2076,7 @@ var MongoLifecycleManager = class {
         configured: true,
         status: "error",
         statusBanner: "Database Ping Failed",
-        databaseName: import_mongoose2.default.connection.name || cfg.database.dbName || "brelvano",
+        databaseName: mongoose2.connection.name || cfg.database.dbName || "brelvano",
         pingOk: false,
         pingLatencyMs: null,
         lastSuccessfulConnectionAt: this.lastSuccessfulConnectionAt,
@@ -1943,7 +2117,7 @@ var MongoLifecycleManager = class {
     if (this.transactionsSupported) {
       let attempt = 0;
       while (true) {
-        const session = await import_mongoose2.default.startSession();
+        const session = await mongoose2.startSession();
         try {
           let result;
           await session.withTransaction(async () => {
@@ -1999,8 +2173,8 @@ var MongoLifecycleManager = class {
     const cache = getGlobalMongoCache();
     cache.connectPromise = null;
     cache.indexesEnsured = false;
-    if (import_mongoose2.default.connection.readyState !== 0) {
-      await import_mongoose2.default.disconnect();
+    if (mongoose2.connection.readyState !== 0) {
+      await mongoose2.disconnect();
     }
     this.state = "disconnected";
     this.transactionsSupportedFlag = false;
@@ -2009,17 +2183,17 @@ var MongoLifecycleManager = class {
 var mongoLifecycle = new MongoLifecycleManager();
 
 // server/utils/passwords.ts
-var import_bcryptjs = __toESM(require("bcryptjs"), 1);
-var import_crypto = __toESM(require("crypto"), 1);
+import bcrypt from "bcryptjs";
+import crypto from "crypto";
 var BCRYPT_ROUNDS = 12;
 function hashPassword(password) {
-  return import_bcryptjs.default.hashSync(password, BCRYPT_ROUNDS);
+  return bcrypt.hashSync(password, BCRYPT_ROUNDS);
 }
 function verifyPassword(password, storedHash) {
   if (!storedHash || !password) return false;
   if (/^\$2[aby]\$/.test(storedHash)) {
     try {
-      return import_bcryptjs.default.compareSync(password, storedHash);
+      return bcrypt.compareSync(password, storedHash);
     } catch {
       return false;
     }
@@ -2030,10 +2204,10 @@ function verifyPassword(password, storedHash) {
     const [, salt, hashHex] = parts;
     if (!salt || !hashHex) return false;
     try {
-      const derived = import_crypto.default.scryptSync(password, salt, 64);
+      const derived = crypto.scryptSync(password, salt, 64);
       const expected = Buffer.from(hashHex, "hex");
       if (derived.length !== expected.length) return false;
-      return import_crypto.default.timingSafeEqual(derived, expected);
+      return crypto.timingSafeEqual(derived, expected);
     } catch {
       return false;
     }
@@ -3340,6 +3514,223 @@ function buildInitialSeed() {
     ],
     mobileApiKeys: [],
     mobileDevices: [],
+    combos: [
+      {
+        id: "cmb-obsidian-edit",
+        name: "The Obsidian Signature Trio",
+        slug: "the-obsidian-signature-trio",
+        description: "Curated three-piece capsule pairing our 460 GSM Obsidian Heavyweight Hoodie, 280 GSM Pima Tee, and Sovereign Gold-Bezel Timepiece with an exclusive bundle privilege.",
+        image: IMG_HERO,
+        items: [
+          {
+            productId: "prod-hoodie-01",
+            productName: "Brelvano Obsidian Heavyweight Hoodie",
+            variantId: "var-hd-blk-l",
+            variantLabel: "Midnight Black / L",
+            sku: "BRV-HD-001-BLK-L",
+            quantity: 1
+          },
+          {
+            productId: "prod-tee-01",
+            productName: "Brelvano Signature 280 GSM Heavyweight Tee",
+            variantId: "var-tee-blk-l",
+            variantLabel: "Midnight Black / L",
+            sku: "BRV-TEE-006-BLK-L",
+            quantity: 1
+          },
+          {
+            productId: "prod-watch-01",
+            productName: "Brelvano Sovereign Gold-Bezel Timepiece",
+            variantId: "var-wtc-og-40",
+            variantLabel: "Obsidian / Gold / 40mm",
+            sku: "BRV-WTC-003-OG-40",
+            quantity: 1
+          }
+        ],
+        regularPrice: 18540,
+        discountedPrice: 15900,
+        discountPercentage: 14,
+        active: true,
+        featured: true,
+        startsAt: null,
+        endsAt: "2027-12-31T23:59:59.000Z",
+        createdAt: daysAgo(10),
+        updatedAt: daysAgo(1)
+      },
+      {
+        id: "cmb-atelier-duo",
+        name: "Atelier Weekend Ensemble",
+        slug: "atelier-weekend-ensemble",
+        description: "Handcrafted Apex Monochrome Leather Sneakers paired with the Grand Pebble Leather Weekender for seamless business travel.",
+        image: IMG_SNEAKER,
+        items: [
+          {
+            productId: "prod-sneaker-01",
+            productName: "Brelvano Apex Monochrome Leather Sneaker",
+            variantId: "var-snk-bw-42",
+            variantLabel: "White / Obsidian / 42",
+            sku: "BRV-SNK-002-BW-42",
+            quantity: 1
+          },
+          {
+            productId: "prod-duffel-01",
+            productName: "Brelvano Grand Pebble Leather Weekender",
+            variantId: "var-bag-blk-std",
+            variantLabel: "Obsidian Black / 45L Standard",
+            sku: "BRV-BAG-005-BLK-45",
+            quantity: 1
+          }
+        ],
+        regularPrice: 17250,
+        discountedPrice: 14950,
+        discountPercentage: 13,
+        active: true,
+        featured: true,
+        startsAt: null,
+        endsAt: "2027-12-31T23:59:59.000Z",
+        createdAt: daysAgo(7),
+        updatedAt: daysAgo(1)
+      }
+    ],
+    wholesalers: [
+      {
+        id: "whl-dhaka-textile",
+        name: "Aarong Loom & Atelier Mills",
+        companyName: "Aarong Loom & Atelier Mills Ltd.",
+        contactPerson: "Kamrul Hasan",
+        phone: "+880 1711-550099",
+        whatsappNumber: "+880 1711-550099",
+        email: "supply@ateliermills.bd",
+        facebookUrl: "https://facebook.com/ateliermillsbd",
+        address: "Plot 42, Tejgaon Industrial Area, Dhaka 1208",
+        paymentTerms: "Net 30",
+        notes: "Primary supplier for 460 GSM combed French terry and 280 GSM Pima cotton.",
+        active: true,
+        createdAt: daysAgo(45),
+        updatedAt: daysAgo(5)
+      },
+      {
+        id: "whl-italian-craft",
+        name: "Verona Leather & Horology Co.",
+        companyName: "Verona Craft Import House",
+        contactPerson: "Sajid Rahman",
+        phone: "+880 1819-443322",
+        whatsappNumber: "+880 1819-443322",
+        email: "orders@veronacraft.bd",
+        address: "Suite 904, Banani Commercial Tower, Dhaka 1213",
+        paymentTerms: "50% Advance / 50% On Delivery",
+        notes: "Footwear, pebble leather travel bags, and timepiece casings.",
+        active: true,
+        createdAt: daysAgo(40),
+        updatedAt: daysAgo(3)
+      }
+    ],
+    purchases: [
+      {
+        id: "pur-26101",
+        purchaseNumber: "PO-26101",
+        invoiceNumber: "INV-MILL-26101",
+        wholesalerId: "whl-dhaka-textile",
+        wholesalerName: "Aarong Loom & Atelier Mills",
+        status: "Received",
+        purchaseDate: daysAgo(26),
+        items: [
+          {
+            productId: "prod-hoodie-01",
+            productName: "Brelvano Obsidian Heavyweight Hoodie",
+            variantId: "var-hd-blk-l",
+            sku: "BRV-HD-001-BLK-L",
+            color: "Midnight Black",
+            size: "L",
+            orderedQuantity: 26,
+            receivedQuantity: 26,
+            unitCost: 1950,
+            totalCost: 50700
+          },
+          {
+            productId: "prod-tee-01",
+            productName: "Brelvano Signature 280 GSM Heavyweight Tee",
+            variantId: "var-tee-blk-l",
+            sku: "BRV-TEE-006-BLK-L",
+            color: "Midnight Black",
+            size: "L",
+            orderedQuantity: 32,
+            receivedQuantity: 32,
+            unitCost: 820,
+            totalCost: 26240
+          }
+        ],
+        subtotal: 76940,
+        additionalCost: 1200,
+        totalCost: 78140,
+        notes: "Winter initial batch received in full at Dhaka warehouse.",
+        receiveLogs: [
+          {
+            id: "rcv-26101-1",
+            receivedAt: daysAgo(25),
+            receivedBy: "brelvanofashion@gmail.com",
+            note: "Full shipment inspected and stocked.",
+            items: [
+              { productId: "prod-hoodie-01", variantId: "var-hd-blk-l", sku: "BRV-HD-001-BLK-L", quantity: 26, unitCost: 1950 },
+              { productId: "prod-tee-01", variantId: "var-tee-blk-l", sku: "BRV-TEE-006-BLK-L", quantity: 32, unitCost: 820 }
+            ]
+          }
+        ],
+        createdBy: "brelvanofashion@gmail.com",
+        createdAt: daysAgo(26),
+        updatedAt: daysAgo(25)
+      }
+    ],
+    supplierPayments: [
+      {
+        id: "spay-01",
+        wholesalerId: "whl-dhaka-textile",
+        purchaseId: "pur-26101",
+        purchaseNumber: "PO-26101",
+        amount: 6e4,
+        paymentMethod: "Bank Transfer",
+        reference: "DBBL-TXN-88210",
+        paymentDate: daysAgo(24),
+        note: "First tranche settlement against PO-26101",
+        recordedBy: "brelvanofashion@gmail.com",
+        createdAt: daysAgo(24)
+      }
+    ],
+    purchaseLots: [
+      {
+        id: "lot-01",
+        purchaseId: "pur-26101",
+        purchaseNumber: "PO-26101",
+        wholesalerId: "whl-dhaka-textile",
+        wholesalerName: "Aarong Loom & Atelier Mills",
+        productId: "prod-hoodie-01",
+        variantId: "var-hd-blk-l",
+        sku: "BRV-HD-001-BLK-L",
+        unitCost: 1950,
+        originalQuantity: 26,
+        remainingQuantity: 24,
+        soldQuantity: 2,
+        returnedQuantity: 0,
+        receivedAt: daysAgo(25)
+      },
+      {
+        id: "lot-02",
+        purchaseId: "pur-26101",
+        purchaseNumber: "PO-26101",
+        wholesalerId: "whl-dhaka-textile",
+        wholesalerName: "Aarong Loom & Atelier Mills",
+        productId: "prod-tee-01",
+        variantId: "var-tee-blk-l",
+        sku: "BRV-TEE-006-BLK-L",
+        unitCost: 820,
+        originalQuantity: 32,
+        remainingQuantity: 30,
+        soldQuantity: 2,
+        returnedQuantity: 0,
+        receivedAt: daysAgo(25)
+      }
+    ],
+    orderStatusHistory: [],
     settings: {
       brandName: "Brelvano",
       tagline: "Wear Better. Live Bolder.",
@@ -3548,6 +3939,12 @@ function createExtendedSeed() {
   const base = buildInitialSeed();
   return {
     ...base,
+    combos: base.combos || [],
+    orderStatusHistory: base.orderStatusHistory || [],
+    wholesalers: base.wholesalers || [],
+    purchases: base.purchases || [],
+    supplierPayments: base.supplierPayments || [],
+    purchaseLots: base.purchaseLots || [],
     payments: [],
     passwordResetTokens: [],
     mediaAssets: [],
@@ -3580,10 +3977,10 @@ var BrelvanoStore = class {
   }
   getDataPaths() {
     const isVercel = getServerConfig().app.isVercel;
-    const dataDir = isVercel ? import_path.default.resolve("/tmp", "brelvano-data") : import_path.default.resolve(process.cwd(), "data");
+    const dataDir = isVercel ? path.resolve("/tmp", "brelvano-data") : path.resolve(process.cwd(), "data");
     return {
       dataDir,
-      storeFile: import_path.default.join(dataDir, "brelvano-store.json")
+      storeFile: path.join(dataDir, "brelvano-store.json")
     };
   }
   ensureInitialized() {
@@ -3634,11 +4031,17 @@ var BrelvanoStore = class {
       safeInsert(CategoryModel, seed.categories),
       safeInsert(SubcategoryModel, seed.subcategories),
       safeInsert(ProductModel, seed.products),
+      safeInsert(ComboModel, seed.combos || []),
       safeInsert(UserModel, seed.users),
       safeInsert(AdminUserModel, seed.adminUsers),
       safeInsert(OrderModel, seed.orders),
+      safeInsert(OrderStatusHistoryModel, seed.orderStatusHistory || []),
       safeInsert(ReviewModel, seed.reviews),
       safeInsert(InventoryTransactionModel, seed.inventoryAdjustments),
+      safeInsert(WholesalerModel, seed.wholesalers || []),
+      safeInsert(PurchaseModel, seed.purchases || []),
+      safeInsert(SupplierPaymentModel, seed.supplierPayments || []),
+      safeInsert(PurchaseLotModel, seed.purchaseLots || []),
       safeInsert(CouponModel, seed.coupons),
       safeInsert(TrafficEventModel, seed.trafficEvents),
       safeInsert(AnalyticsEventModel, seed.analyticsEvents),
@@ -3721,6 +4124,30 @@ var BrelvanoStore = class {
         changed = true;
       }
     }
+    if (!Array.isArray(this.doc.combos)) {
+      this.doc.combos = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.orderStatusHistory)) {
+      this.doc.orderStatusHistory = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.wholesalers)) {
+      this.doc.wholesalers = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.purchases)) {
+      this.doc.purchases = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.supplierPayments)) {
+      this.doc.supplierPayments = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.purchaseLots)) {
+      this.doc.purchaseLots = [];
+      changed = true;
+    }
     if (!Array.isArray(this.doc.mobileApiKeys)) {
       this.doc.mobileApiKeys = [];
       changed = true;
@@ -3756,7 +4183,7 @@ var BrelvanoStore = class {
     if (!Array.isArray(this.doc.addresses)) {
       this.doc.addresses = this.doc.users.flatMap(
         (u) => (u.addresses || []).map((addr, idx) => ({
-          id: `addr-${import_crypto2.default.randomUUID().slice(0, 8)}`,
+          id: `addr-${crypto2.randomUUID().slice(0, 8)}`,
           userId: u.id,
           label: idx === 0 ? "Primary" : `Address ${idx + 1}`,
           isDefault: idx === 0,
@@ -3822,8 +4249,8 @@ var BrelvanoStore = class {
   loadFromLocalFile() {
     const { storeFile } = this.getDataPaths();
     try {
-      if (import_fs.default.existsSync(storeFile)) {
-        const raw = import_fs.default.readFileSync(storeFile, "utf-8");
+      if (fs.existsSync(storeFile)) {
+        const raw = fs.readFileSync(storeFile, "utf-8");
         const parsed = JSON.parse(raw);
         const seed = createExtendedSeed();
         this.doc = {
@@ -3850,12 +4277,12 @@ var BrelvanoStore = class {
       return;
     }
     const { dataDir, storeFile } = this.getDataPaths();
-    if (!import_fs.default.existsSync(dataDir)) {
-      import_fs.default.mkdirSync(dataDir, { recursive: true, mode: 448 });
+    if (!fs.existsSync(dataDir)) {
+      fs.mkdirSync(dataDir, { recursive: true, mode: 448 });
     }
     const tmp = `${storeFile}.tmp`;
-    import_fs.default.writeFileSync(tmp, JSON.stringify(this.doc, null, 2), { encoding: "utf-8", mode: 384 });
-    import_fs.default.renameSync(tmp, storeFile);
+    fs.writeFileSync(tmp, JSON.stringify(this.doc, null, 2), { encoding: "utf-8", mode: 384 });
+    fs.renameSync(tmp, storeFile);
   }
   /**
    * Accessor for development/testing local store ONLY (used exclusively by repository dev-adapters).
@@ -3951,7 +4378,7 @@ var BrelvanoStore = class {
 var db = new BrelvanoStore();
 
 // server/integrations/cloudinary.ts
-var import_crypto3 = __toESM(require("crypto"), 1);
+import crypto3 from "crypto";
 function isCloudinaryConfigured() {
   const { cloudinary } = getServerConfig();
   return Boolean(cloudinary.cloudName && cloudinary.apiKey && cloudinary.apiSecret);
@@ -3967,7 +4394,7 @@ function getCloudinaryStatus() {
 }
 function createCloudinarySignature(params, apiSecret) {
   const sorted = Object.keys(params).filter((k) => params[k] !== void 0 && params[k] !== "").sort().map((k) => `${k}=${params[k]}`).join("&");
-  return import_crypto3.default.createHash("sha1").update(`${sorted}${apiSecret}`).digest("hex");
+  return crypto3.createHash("sha1").update(`${sorted}${apiSecret}`).digest("hex");
 }
 async function uploadImageToCloudinary(options) {
   const { cloudinary } = getServerConfig();
@@ -4031,7 +4458,7 @@ async function deleteCloudinaryImage(publicId) {
 }
 
 // server/mailer.ts
-var import_resend = require("resend");
+import { Resend } from "resend";
 function escapeHtml(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
@@ -4151,7 +4578,7 @@ async function dispatchResendEmail(params, options) {
     };
   }
   try {
-    const client = options?.client ?? new import_resend.Resend(apiKey);
+    const client = options?.client ?? new Resend(apiKey);
     const { data, error } = await client.emails.send({
       from,
       to: recipient,
@@ -4344,7 +4771,7 @@ async function sendPasswordResetEmail(user, resetUrl, expiresMinutes, settings, 
   );
 }
 async function sendOrderStatusEmail(order, status, settings, baseUrl, note, options) {
-  const tokenQuery = options?.deliveryConfirmToken && ["Confirmed", "Processing", "Shipped"].includes(status) ? `&token=${encodeURIComponent(options.deliveryConfirmToken)}` : "";
+  const tokenQuery = options?.deliveryConfirmToken && ["Confirmed", "Processing", "Packed", "Shipped", "Out for Delivery"].includes(status) ? `&token=${encodeURIComponent(options.deliveryConfirmToken)}` : "";
   const trackUrl = `${baseUrl}/track-order?order=${encodeURIComponent(order.orderNumber)}${tokenQuery}`;
   const itemsLines = buildOrderItemsText(order);
   let subject = `Order ${order.orderNumber} Status Updated: ${status} \u2014 ${settings.brandName}`;
@@ -4440,7 +4867,7 @@ async function sendOrderStatusEmail(order, status, settings, baseUrl, note, opti
       subject,
       textBody: textLines.join("\n"),
       htmlBody,
-      tag: `order_status_${status.toLowerCase()}`,
+      tag: `order_status_${status.toLowerCase().replace(/\s+/g, "_")}`,
       settings
     },
     options
@@ -4640,7 +5067,7 @@ async function withConcurrencyLock(key, work) {
 }
 
 // server/repositories/coreRepositories.ts
-var import_crypto4 = __toESM(require("crypto"), 1);
+import crypto4 from "crypto";
 function stripMongoInternal(doc) {
   if (!doc || typeof doc !== "object") return doc;
   const obj = { ...doc };
@@ -5384,7 +5811,7 @@ var addressRepository = {
   async replaceForUser(userId, addresses) {
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const docs = addresses.map((addr, idx) => ({
-      id: `addr-${import_crypto4.default.randomUUID().slice(0, 8)}`,
+      id: `addr-${crypto4.randomUUID().slice(0, 8)}`,
       userId,
       label: idx === 0 ? "Primary" : `Address ${idx + 1}`,
       isDefault: idx === 0,
@@ -5958,6 +6385,43 @@ var inventoryTransactionRepository = {
       return docs.map((d) => stripMongoInternal2(d));
     }
     return db.devState.inventoryAdjustments.slice(0, limit);
+  },
+  async findAll(options = {}) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const filter = {};
+      if (options.productId) filter.productId = options.productId;
+      if (options.variantId) filter.variantId = options.variantId;
+      if (options.transactionType && options.transactionType !== "all") {
+        filter.transactionType = options.transactionType;
+      }
+      if (options.from || options.to) {
+        const range = {};
+        if (options.from) range.$gte = new Date(options.from);
+        if (options.to) range.$lte = new Date(options.to);
+        filter.createdAt = range;
+      }
+      let q = InventoryTransactionModel.find(filter).sort({ createdAt: -1 });
+      if (options.limit) q = q.limit(options.limit);
+      const docs = await q.lean();
+      return docs.map((d) => stripMongoInternal2(d));
+    }
+    let list = [...db.devState.inventoryAdjustments];
+    if (options.productId) list = list.filter((t) => t.productId === options.productId);
+    if (options.variantId) list = list.filter((t) => t.variantId === options.variantId);
+    if (options.transactionType && options.transactionType !== "all") {
+      list = list.filter((t) => t.transactionType === options.transactionType);
+    }
+    if (options.from) {
+      const fromMs = new Date(options.from).getTime();
+      if (Number.isFinite(fromMs)) list = list.filter((t) => new Date(t.createdAt).getTime() >= fromMs);
+    }
+    if (options.to) {
+      const toMs = new Date(options.to).getTime();
+      if (Number.isFinite(toMs)) list = list.filter((t) => new Date(t.createdAt).getTime() <= toMs);
+    }
+    list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return options.limit ? list.slice(0, options.limit) : list;
   },
   async record(adj, session) {
     const mode = assertDatabaseAvailable();
@@ -6580,18 +7044,496 @@ var mediaRepository = {
   }
 };
 
+// server/repositories/erpRepositories.ts
+function stripMongoInternal4(doc) {
+  if (!doc || typeof doc !== "object") return doc;
+  const obj = { ...doc };
+  delete obj._id;
+  delete obj.__v;
+  if (obj.createdAt instanceof Date) obj.createdAt = obj.createdAt.toISOString();
+  if (obj.updatedAt instanceof Date) obj.updatedAt = obj.updatedAt.toISOString();
+  return obj;
+}
+var comboRepository = {
+  async findAll(options = {}) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const filter = { deletedAt: null };
+      if (options.activeOnly) filter.active = true;
+      const docs = await ComboModel.find(filter).sort({ featured: -1, createdAt: -1 }).lean();
+      return docs.map((d) => stripMongoInternal4(d));
+    }
+    const list = db.devState.combos || [];
+    const filtered = options.activeOnly ? list.filter((c) => c.active) : [...list];
+    return filtered.sort((a, b) => Number(b.featured) - Number(a.featured) || b.createdAt.localeCompare(a.createdAt));
+  },
+  async findById(id) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const doc = await ComboModel.findOne({ id, deletedAt: null }).lean();
+      return doc ? stripMongoInternal4(doc) : null;
+    }
+    return (db.devState.combos || []).find((c) => c.id === id) || null;
+  },
+  async findBySlugOrId(slugOrId) {
+    const clean = slugOrId.trim().toLowerCase();
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const doc = await ComboModel.findOne({
+        $or: [{ id: slugOrId }, { slug: clean }],
+        deletedAt: null
+      }).lean();
+      return doc ? stripMongoInternal4(doc) : null;
+    }
+    return (db.devState.combos || []).find((c) => c.id === slugOrId || c.slug.toLowerCase() === clean) || null;
+  },
+  async existsBySlug(slug, excludeId) {
+    const clean = slug.trim().toLowerCase();
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const filter = { slug: clean, deletedAt: null };
+      if (excludeId) filter.id = { $ne: excludeId };
+      return await ComboModel.countDocuments(filter) > 0;
+    }
+    return (db.devState.combos || []).some(
+      (c) => c.slug.toLowerCase() === clean && c.id !== excludeId
+    );
+  },
+  async create(combo) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const created = await ComboModel.create(combo);
+      return stripMongoInternal4(created.toObject());
+    }
+    if (!Array.isArray(db.devState.combos)) db.devState.combos = [];
+    db.devState.combos.unshift(combo);
+    db.persistDevStore();
+    return combo;
+  },
+  async updateById(id, patch) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const updated = await ComboModel.findOneAndUpdate(
+        { id, deletedAt: null },
+        { $set: patch },
+        { new: true }
+      ).lean();
+      return updated ? stripMongoInternal4(updated) : null;
+    }
+    const existing = (db.devState.combos || []).find((c) => c.id === id);
+    if (!existing) return null;
+    Object.assign(existing, patch);
+    db.persistDevStore();
+    return existing;
+  },
+  async deleteById(id) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const removed2 = await ComboModel.findOneAndUpdate(
+        { id, deletedAt: null },
+        { $set: { deletedAt: /* @__PURE__ */ new Date(), active: false } },
+        { new: true }
+      ).lean();
+      return removed2 ? stripMongoInternal4(removed2) : null;
+    }
+    const list = db.devState.combos || [];
+    const idx = list.findIndex((c) => c.id === id);
+    if (idx === -1) return null;
+    const [removed] = list.splice(idx, 1);
+    db.persistDevStore();
+    return removed;
+  }
+};
+var wholesalerRepository = {
+  async findAll() {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const docs = await WholesalerModel.find({}).sort({ createdAt: -1 }).lean();
+      return docs.map((d) => stripMongoInternal4(d));
+    }
+    return [...db.devState.wholesalers || []].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+  async findById(id) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const doc = await WholesalerModel.findOne({ id }).lean();
+      return doc ? stripMongoInternal4(doc) : null;
+    }
+    return (db.devState.wholesalers || []).find((w) => w.id === id) || null;
+  },
+  async create(wholesaler) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const created = await WholesalerModel.create(wholesaler);
+      return stripMongoInternal4(created.toObject());
+    }
+    if (!Array.isArray(db.devState.wholesalers)) db.devState.wholesalers = [];
+    db.devState.wholesalers.unshift(wholesaler);
+    db.persistDevStore();
+    return wholesaler;
+  },
+  async updateById(id, patch) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const updated = await WholesalerModel.findOneAndUpdate(
+        { id },
+        { $set: patch },
+        { new: true }
+      ).lean();
+      return updated ? stripMongoInternal4(updated) : null;
+    }
+    const existing = (db.devState.wholesalers || []).find((w) => w.id === id);
+    if (!existing) return null;
+    Object.assign(existing, patch);
+    db.persistDevStore();
+    return existing;
+  },
+  async deleteById(id) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const res = await WholesalerModel.deleteOne({ id });
+      return res.deletedCount > 0;
+    }
+    const list = db.devState.wholesalers || [];
+    const idx = list.findIndex((w) => w.id === id);
+    if (idx === -1) return false;
+    list.splice(idx, 1);
+    db.persistDevStore();
+    return true;
+  }
+};
+var purchaseRepository = {
+  async findAll(options = {}) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const filter = {};
+      if (options.wholesalerId) filter.wholesalerId = options.wholesalerId;
+      if (options.status && options.status !== "all") filter.status = options.status;
+      const docs = await PurchaseModel.find(filter).sort({ purchaseDate: -1, createdAt: -1 }).lean();
+      return docs.map((d) => stripMongoInternal4(d));
+    }
+    let list = [...db.devState.purchases || []];
+    if (options.wholesalerId) list = list.filter((p) => p.wholesalerId === options.wholesalerId);
+    if (options.status && options.status !== "all") list = list.filter((p) => p.status === options.status);
+    return list.sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate) || b.createdAt.localeCompare(a.createdAt));
+  },
+  async findById(id, session) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const doc = await PurchaseModel.findOne({ id }, null, { session }).lean();
+      return doc ? stripMongoInternal4(doc) : null;
+    }
+    return (db.devState.purchases || []).find((p) => p.id === id) || null;
+  },
+  async create(purchase, session) {
+    const mode = assertDatabaseAvailable();
+    const normalized = {
+      ...purchase,
+      purchaseNumber: purchase.purchaseNumber.trim().toUpperCase()
+    };
+    if (mode === "mongodb") {
+      try {
+        const [created] = await PurchaseModel.create([normalized], session ? { session } : void 0);
+        return stripMongoInternal4(created.toObject());
+      } catch (err) {
+        if (err?.code === 11e3) {
+          throw new HttpError(409, "Purchase number already exists.", "DUPLICATE_PURCHASE");
+        }
+        throw err;
+      }
+    }
+    if (!Array.isArray(db.devState.purchases)) db.devState.purchases = [];
+    if (db.devState.purchases.some((p) => p.purchaseNumber.toUpperCase() === normalized.purchaseNumber)) {
+      throw new HttpError(409, "Purchase number already exists.", "DUPLICATE_PURCHASE");
+    }
+    db.devState.purchases.unshift(normalized);
+    db.persistDevStore();
+    return normalized;
+  },
+  async deleteById(id) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const res = await PurchaseModel.deleteOne({ id });
+      return res.deletedCount > 0;
+    }
+    const list = db.devState.purchases || [];
+    const idx = list.findIndex((p) => p.id === id);
+    if (idx === -1) return false;
+    list.splice(idx, 1);
+    db.persistDevStore();
+    return true;
+  },
+  async updateById(id, patch, session) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const updated = await PurchaseModel.findOneAndUpdate(
+        { id },
+        { $set: patch },
+        { new: true, session }
+      ).lean();
+      return updated ? stripMongoInternal4(updated) : null;
+    }
+    const existing = (db.devState.purchases || []).find((p) => p.id === id);
+    if (!existing) return null;
+    Object.assign(existing, patch);
+    db.persistDevStore();
+    return existing;
+  }
+};
+var supplierPaymentRepository = {
+  async findByWholesaler(wholesalerId) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const docs = await SupplierPaymentModel.find({ wholesalerId }).sort({ paymentDate: -1, createdAt: -1 }).lean();
+      return docs.map((d) => stripMongoInternal4(d));
+    }
+    return (db.devState.supplierPayments || []).filter((p) => p.wholesalerId === wholesalerId).sort((a, b) => b.paymentDate.localeCompare(a.paymentDate) || b.createdAt.localeCompare(a.createdAt));
+  },
+  async findAll() {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const docs = await SupplierPaymentModel.find({}).sort({ paymentDate: -1, createdAt: -1 }).lean();
+      return docs.map((d) => stripMongoInternal4(d));
+    }
+    return [...db.devState.supplierPayments || []];
+  },
+  async create(payment, session) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const [created] = await SupplierPaymentModel.create(
+        [payment],
+        session ? { session } : void 0
+      );
+      return stripMongoInternal4(created.toObject());
+    }
+    if (!Array.isArray(db.devState.supplierPayments)) db.devState.supplierPayments = [];
+    db.devState.supplierPayments.unshift(payment);
+    db.persistDevStore();
+    return payment;
+  },
+  async deleteById(id) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const res = await SupplierPaymentModel.deleteOne({ id });
+      return res.deletedCount > 0;
+    }
+    const list = db.devState.supplierPayments || [];
+    const idx = list.findIndex((p) => p.id === id);
+    if (idx === -1) return false;
+    list.splice(idx, 1);
+    db.persistDevStore();
+    return true;
+  }
+};
+var purchaseLotRepository = {
+  async findAll(options = {}) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const filter = {};
+      if (options.wholesalerId) filter.wholesalerId = options.wholesalerId;
+      if (options.variantId) filter.variantId = options.variantId;
+      const docs = await PurchaseLotModel.find(filter).sort({ receivedAt: 1 }).lean();
+      return docs.map((d) => stripMongoInternal4(d));
+    }
+    return (db.devState.purchaseLots || []).filter(
+      (l) => (!options.wholesalerId || l.wholesalerId === options.wholesalerId) && (!options.variantId || l.variantId === options.variantId)
+    ).sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
+  },
+  async createMany(lots, session) {
+    if (!lots.length) return [];
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const docs = await PurchaseLotModel.create(lots, session ? { session } : void 0);
+      return docs.map((d) => stripMongoInternal4(d.toObject()));
+    }
+    if (!Array.isArray(db.devState.purchaseLots)) db.devState.purchaseLots = [];
+    db.devState.purchaseLots.push(...lots);
+    db.persistDevStore();
+    return lots;
+  },
+  async allocateFifoForSale(variantId, quantity, session) {
+    if (quantity <= 0) return [];
+    const mode = assertDatabaseAvailable();
+    return withConcurrencyLock(`fifo-lot:${variantId}`, async () => {
+      if (mode === "mongodb") {
+        const openLots2 = await PurchaseLotModel.find(
+          { variantId, remainingQuantity: { $gt: 0 } },
+          null,
+          { session }
+        ).sort({ receivedAt: 1 }).lean();
+        let left2 = quantity;
+        const allocations2 = [];
+        for (const lot of openLots2) {
+          if (left2 <= 0) break;
+          const avail = Number(lot.remainingQuantity || 0);
+          if (avail <= 0) continue;
+          const take = Math.min(avail, left2);
+          await PurchaseLotModel.updateOne(
+            { id: lot.id },
+            { $inc: { remainingQuantity: -take, soldQuantity: take } },
+            { session }
+          );
+          allocations2.push({ lotId: String(lot.id), quantity: take });
+          left2 -= take;
+        }
+        return allocations2;
+      }
+      if (!Array.isArray(db.devState.purchaseLots)) db.devState.purchaseLots = [];
+      const openLots = db.devState.purchaseLots.filter((l) => l.variantId === variantId && l.remainingQuantity > 0).sort((a, b) => a.receivedAt.localeCompare(b.receivedAt));
+      let left = quantity;
+      const allocations = [];
+      for (const lot of openLots) {
+        if (left <= 0) break;
+        const take = Math.min(lot.remainingQuantity, left);
+        lot.remainingQuantity -= take;
+        lot.soldQuantity += take;
+        allocations.push({ lotId: lot.id, quantity: take });
+        left -= take;
+      }
+      if (allocations.length > 0) db.persistDevStore();
+      return allocations;
+    });
+  },
+  async releaseFifoAllocations(allocations, session) {
+    if (!allocations.length) return;
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      for (const alloc of allocations) {
+        await PurchaseLotModel.updateOne(
+          { id: alloc.lotId },
+          { $inc: { remainingQuantity: alloc.quantity, soldQuantity: -alloc.quantity } },
+          { session }
+        );
+      }
+      return;
+    }
+    const list = db.devState.purchaseLots || [];
+    for (const alloc of allocations) {
+      const lot = list.find((l) => l.id === alloc.lotId);
+      if (lot) {
+        lot.remainingQuantity += alloc.quantity;
+        lot.soldQuantity = Math.max(0, lot.soldQuantity - alloc.quantity);
+      }
+    }
+    db.persistDevStore();
+  },
+  async restockLatestForVariant(variantId, quantity, session) {
+    if (quantity <= 0) return;
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const soldLots2 = await PurchaseLotModel.find(
+        { variantId, soldQuantity: { $gt: 0 } },
+        null,
+        { session }
+      ).sort({ receivedAt: -1 }).lean();
+      let left2 = quantity;
+      for (const lot of soldLots2) {
+        if (left2 <= 0) break;
+        const canRestore = Math.min(Number(lot.soldQuantity || 0), left2);
+        if (canRestore <= 0) continue;
+        await PurchaseLotModel.updateOne(
+          { id: lot.id },
+          { $inc: { remainingQuantity: canRestore, soldQuantity: -canRestore } },
+          { session }
+        );
+        left2 -= canRestore;
+      }
+      return;
+    }
+    const soldLots = (db.devState.purchaseLots || []).filter((l) => l.variantId === variantId && l.soldQuantity > 0).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+    let left = quantity;
+    for (const lot of soldLots) {
+      if (left <= 0) break;
+      const canRestore = Math.min(lot.soldQuantity, left);
+      lot.remainingQuantity += canRestore;
+      lot.soldQuantity -= canRestore;
+      left -= canRestore;
+    }
+    db.persistDevStore();
+  },
+  async deleteByIds(ids) {
+    if (!ids.length) return;
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      await PurchaseLotModel.deleteMany({ id: { $in: ids } });
+      return;
+    }
+    const idSet = new Set(ids);
+    db.devState.purchaseLots = (db.devState.purchaseLots || []).filter((l) => !idSet.has(l.id));
+    db.persistDevStore();
+  },
+  async recordSupplierReturnForVariant(variantId, quantity, wholesalerId, session) {
+    if (quantity <= 0) return;
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const filter = { variantId, remainingQuantity: { $gt: 0 } };
+      if (wholesalerId) filter.wholesalerId = wholesalerId;
+      const openLots2 = await PurchaseLotModel.find(filter, null, { session }).sort({ receivedAt: -1 }).lean();
+      let left2 = quantity;
+      for (const lot of openLots2) {
+        if (left2 <= 0) break;
+        const take = Math.min(Number(lot.remainingQuantity || 0), left2);
+        if (take <= 0) continue;
+        await PurchaseLotModel.updateOne(
+          { id: lot.id },
+          { $inc: { remainingQuantity: -take, returnedQuantity: take } },
+          { session }
+        );
+        left2 -= take;
+      }
+      return;
+    }
+    const openLots = (db.devState.purchaseLots || []).filter(
+      (l) => l.variantId === variantId && l.remainingQuantity > 0 && (!wholesalerId || l.wholesalerId === wholesalerId)
+    ).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+    let left = quantity;
+    for (const lot of openLots) {
+      if (left <= 0) break;
+      const take = Math.min(lot.remainingQuantity, left);
+      lot.remainingQuantity -= take;
+      lot.returnedQuantity += take;
+      left -= take;
+    }
+    db.persistDevStore();
+  }
+};
+var orderStatusHistoryRepository = {
+  async record(entry, session) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const [created] = await OrderStatusHistoryModel.create(
+        [entry],
+        session ? { session } : void 0
+      );
+      return stripMongoInternal4(created.toObject());
+    }
+    if (!Array.isArray(db.devState.orderStatusHistory)) db.devState.orderStatusHistory = [];
+    db.devState.orderStatusHistory.unshift(entry);
+    db.persistDevStore();
+    return entry;
+  },
+  async findByOrderId(orderId) {
+    const mode = assertDatabaseAvailable();
+    if (mode === "mongodb") {
+      const docs = await OrderStatusHistoryModel.find({ orderId }).sort({ timestamp: -1 }).lean();
+      return docs.map((d) => stripMongoInternal4(d));
+    }
+    return (db.devState.orderStatusHistory || []).filter((h) => h.orderId === orderId).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  }
+};
+
 // server/security.ts
-var import_crypto5 = __toESM(require("crypto"), 1);
-var import_fs2 = __toESM(require("fs"), 1);
-var import_path2 = __toESM(require("path"), 1);
+import crypto5 from "crypto";
+import fs2 from "fs";
+import path2 from "path";
 function safeEqualString(a, b) {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
   if (bufA.length !== bufB.length) return false;
-  return import_crypto5.default.timingSafeEqual(bufA, bufB);
+  return crypto5.timingSafeEqual(bufA, bufB);
 }
 function hashSessionToken(rawToken) {
-  return import_crypto5.default.createHash("sha256").update(rawToken).digest("hex");
+  return crypto5.createHash("sha256").update(rawToken).digest("hex");
 }
 function maskEmailAddress(email) {
   const clean = String(email || "").trim();
@@ -6614,8 +7556,8 @@ function maskPersonName(name) {
 var SESSION_TTL_MS = 1e3 * 60 * 60 * 12;
 var MOBILE_SESSION_TTL_MS = 1e3 * 60 * 60 * 24 * 30;
 var MAX_ACTIVE_SESSIONS = 2e3;
-var SESSIONS_DIR = import_path2.default.resolve(process.cwd(), "data");
-var SESSIONS_FILE = import_path2.default.join(SESSIONS_DIR, ".sessions.json");
+var SESSIONS_DIR = path2.resolve(process.cwd(), "data");
+var SESSIONS_FILE = path2.join(SESSIONS_DIR, ".sessions.json");
 var sessions = /* @__PURE__ */ new Map();
 var ADMIN_SESSION_COOKIE_NAME = "brv_admin_session";
 var CUSTOMER_SESSION_COOKIE_NAME = "brv_customer_session";
@@ -6633,7 +7575,7 @@ function getSigningSecret() {
 }
 function signSessionClaims(claims) {
   const payloadB64 = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
-  const sigHex = import_crypto5.default.createHmac("sha256", getSigningSecret()).update(payloadB64).digest("base64url");
+  const sigHex = crypto5.createHmac("sha256", getSigningSecret()).update(payloadB64).digest("base64url");
   return `${payloadB64}.${sigHex}`;
 }
 function verifySignedSessionClaims(token) {
@@ -6648,7 +7590,7 @@ function verifySignedSessionClaims(token) {
   } catch {
     return null;
   }
-  const expectedSig = import_crypto5.default.createHmac("sha256", secret).update(payloadB64).digest("base64url");
+  const expectedSig = crypto5.createHmac("sha256", secret).update(payloadB64).digest("base64url");
   if (!safeEqualString(sig, expectedSig)) return null;
   try {
     const parsed = JSON.parse(Buffer.from(payloadB64, "base64url").toString("utf8"));
@@ -6661,7 +7603,7 @@ function verifySignedSessionClaims(token) {
   }
 }
 function signCookieToken(rawToken) {
-  const sig = import_crypto5.default.createHmac("sha256", getSigningSecret()).update(rawToken).digest("hex");
+  const sig = crypto5.createHmac("sha256", getSigningSecret()).update(rawToken).digest("hex");
   return `${rawToken}.${sig}`;
 }
 function verifySignedCookieToken(cookieValue) {
@@ -6676,7 +7618,7 @@ function verifySignedCookieToken(cookieValue) {
   } catch {
     return null;
   }
-  const expected = import_crypto5.default.createHmac("sha256", secret).update(rawToken).digest("hex");
+  const expected = crypto5.createHmac("sha256", secret).update(rawToken).digest("hex");
   return safeEqualString(sig, expected) ? rawToken : null;
 }
 function parseCookies(cookieHeader) {
@@ -6751,8 +7693,8 @@ function shouldUseLocalSessionFile() {
 function loadPersistedSessions() {
   if (!shouldUseLocalSessionFile()) return;
   try {
-    if (!import_fs2.default.existsSync(SESSIONS_FILE)) return;
-    const raw = JSON.parse(import_fs2.default.readFileSync(SESSIONS_FILE, "utf8"));
+    if (!fs2.existsSync(SESSIONS_FILE)) return;
+    const raw = JSON.parse(fs2.readFileSync(SESSIONS_FILE, "utf8"));
     if (!Array.isArray(raw)) return;
     const now = Date.now();
     for (const rec of raw) {
@@ -6777,13 +7719,13 @@ function loadPersistedSessions() {
 function persistSessions() {
   if (!shouldUseLocalSessionFile()) return;
   try {
-    if (!import_fs2.default.existsSync(SESSIONS_DIR)) {
-      import_fs2.default.mkdirSync(SESSIONS_DIR, { recursive: true, mode: 448 });
+    if (!fs2.existsSync(SESSIONS_DIR)) {
+      fs2.mkdirSync(SESSIONS_DIR, { recursive: true, mode: 448 });
     }
     const tmp = `${SESSIONS_FILE}.tmp`;
-    import_fs2.default.writeFileSync(tmp, JSON.stringify(Array.from(sessions.values())), { encoding: "utf8", mode: 384 });
-    import_fs2.default.renameSync(tmp, SESSIONS_FILE);
-    import_fs2.default.chmodSync(SESSIONS_FILE, 384);
+    fs2.writeFileSync(tmp, JSON.stringify(Array.from(sessions.values())), { encoding: "utf8", mode: 384 });
+    fs2.renameSync(tmp, SESSIONS_FILE);
+    fs2.chmodSync(SESSIONS_FILE, 384);
   } catch {
   }
 }
@@ -6804,7 +7746,7 @@ function buildSessionRecord(params) {
   const now = Date.now();
   pruneExpiredSessions(now);
   const ttl = typeof params.ttlMs === "number" && params.ttlMs > 0 ? Math.min(params.ttlMs, MOBILE_SESSION_TTL_MS) : SESSION_TTL_MS;
-  const sid = `sid-${import_crypto5.default.randomUUID()}`;
+  const sid = `sid-${crypto5.randomUUID()}`;
   const expiresAt = now + ttl;
   const token = signSessionClaims({
     sid,
@@ -7052,9 +7994,9 @@ function stripDollarKeys(input) {
 }
 
 // server/middleware/observability.ts
-var import_crypto6 = __toESM(require("crypto"), 1);
-var import_compression = __toESM(require("compression"), 1);
-var import_helmet = __toESM(require("helmet"), 1);
+import crypto6 from "crypto";
+import compression from "compression";
+import helmet from "helmet";
 var SENSITIVE_KEY_PATTERN = /pass(word|code)?|token|secret|authorization|cookie|api[-_]?key|private[-_]?key|credit|card|cvv|mongodb|uri/i;
 function redactSensitiveData(value, depth = 0) {
   if (depth > 5 || value === null || value === void 0) return value;
@@ -7092,7 +8034,7 @@ function logStructured(level, event, meta = {}) {
 }
 function requestIdMiddleware(req, res, next) {
   const incoming = String(req.headers["x-request-id"] || "").trim();
-  const safeId = incoming && /^[a-zA-Z0-9._-]{8,64}$/.test(incoming) ? incoming : `req_${import_crypto6.default.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  const safeId = incoming && /^[a-zA-Z0-9._-]{8,64}$/.test(incoming) ? incoming : `req_${crypto6.randomUUID().replace(/-/g, "").slice(0, 16)}`;
   req.requestId = safeId;
   res.setHeader("X-Request-Id", safeId);
   next();
@@ -7126,7 +8068,7 @@ function apiRequestLoggerMiddleware(req, res, next) {
   });
   next();
 }
-var helmetMiddleware = (0, import_helmet.default)({
+var helmetMiddleware = helmet({
   // Keep preview iframe & Vite dev client working cleanly
   frameguard: false,
   contentSecurityPolicy: false,
@@ -7134,13 +8076,13 @@ var helmetMiddleware = (0, import_helmet.default)({
   crossOriginResourcePolicy: { policy: "cross-origin" },
   referrerPolicy: { policy: "strict-origin-when-cross-origin" }
 });
-var compressionMiddleware = (0, import_compression.default)({
+var compressionMiddleware = compression({
   threshold: 1024
 });
 
 // server/middleware/auth.ts
 function requireDatabaseReady(req, _res, next) {
-  if (req.path === "/health" || req.path === "/v1/health" || req.path === "/v1/admin/system-health" || req.path === "/admin/system-health") {
+  if (req.path === "/health" || req.path === "/health/db" || req.path === "/v1/health" || req.path === "/v1/health/db" || req.path === "/v1/admin/system-health" || req.path === "/admin/system-health") {
     next();
     return;
   }
@@ -7252,8 +8194,8 @@ function apiErrorHandler(err, req, res, next) {
 }
 
 // server/mobileApi.ts
-var import_crypto7 = __toESM(require("crypto"), 1);
-var import_zod2 = require("zod");
+import crypto7 from "crypto";
+import { z as z2 } from "zod";
 
 // src/shared/receipt.ts
 function escapeReceiptHtml(input) {
@@ -7291,7 +8233,20 @@ function renderVirtualReceiptHtml(receipt, settings) {
   const safeStoreEmail = escapeReceiptHtml(settings.storeEmail);
   const safeStorePhone = escapeReceiptHtml(settings.storePhone);
   const safeStoreAddress = escapeReceiptHtml(settings.storeAddress);
-  const itemRows = receipt.items.map(
+  const regularItems = receipt.items.filter((i) => i.itemType !== "combo");
+  const comboRows = (receipt.comboDetails || []).map(
+    (combo) => `
+      <tr>
+        <td style="padding:12px 10px;border-bottom:1px solid #262626;color:#f5f5f5;">
+          <div style="font-weight:600;font-size:13px;">[Bundle] ${escapeReceiptHtml(combo.comboName)}</div>
+          <div style="font-size:11px;color:#a3a3a3;margin-top:2px;">${combo.components.map((c) => `${escapeReceiptHtml(c.productName)} (${escapeReceiptHtml(c.color)}/${escapeReceiptHtml(c.size)}) \xD7${c.totalQuantity}`).join(" \xB7 ")}</div>
+        </td>
+        <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:center;font-family:monospace;color:#e5e5e5;">${Number(combo.quantity) || 1}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:right;font-family:monospace;color:#d4d4d4;">${escapeReceiptHtml(formatBDT(combo.discountedPrice))}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:right;font-family:monospace;font-weight:600;color:#ffffff;">${escapeReceiptHtml(formatBDT(combo.lineTotal))}</td>
+      </tr>`
+  ).join("");
+  const itemRows = regularItems.map(
     (item) => `
       <tr>
         <td style="padding:12px 10px;border-bottom:1px solid #262626;color:#f5f5f5;">
@@ -7302,7 +8257,7 @@ function renderVirtualReceiptHtml(receipt, settings) {
         <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:right;font-family:monospace;color:#d4d4d4;">${escapeReceiptHtml(formatBDT(item.unitPrice))}</td>
         <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:right;font-family:monospace;font-weight:600;color:#ffffff;">${escapeReceiptHtml(formatBDT(item.lineTotal))}</td>
       </tr>`
-  ).join("");
+  ).join("") + comboRows;
   const discountRow = receipt.discountAmount > 0 ? `<tr>
           <td style="padding:6px 0;color:#34d399;font-size:13px;">Promo Discount${receipt.couponCode ? ` (${escapeReceiptHtml(receipt.couponCode)})` : ""}</td>
           <td style="padding:6px 0;text-align:right;font-family:monospace;color:#34d399;font-size:13px;">-${escapeReceiptHtml(formatBDT(receipt.discountAmount))}</td>
@@ -7433,11 +8388,13 @@ function renderVirtualReceiptHtml(receipt, settings) {
 
 // server/services/orderLifecycle.ts
 var ALLOWED_ORDER_TRANSITIONS = {
-  New: ["New", "Pending", "Confirmed", "Processing", "Cancelled"],
-  Pending: ["Pending", "Confirmed", "Processing", "Cancelled"],
-  Confirmed: ["Confirmed", "Processing", "Shipped", "Cancelled"],
-  Processing: ["Processing", "Shipped", "Delivered", "Cancelled"],
-  Shipped: ["Shipped", "Delivered", "Returned"],
+  New: ["New", "Pending", "Confirmed", "Processing", "Packed", "Cancelled"],
+  Pending: ["Pending", "Confirmed", "Processing", "Packed", "Cancelled"],
+  Confirmed: ["Confirmed", "Processing", "Packed", "Shipped", "Out for Delivery", "Cancelled"],
+  Processing: ["Processing", "Packed", "Shipped", "Out for Delivery", "Delivered", "Cancelled"],
+  Packed: ["Packed", "Shipped", "Out for Delivery", "Delivered", "Cancelled"],
+  Shipped: ["Shipped", "Out for Delivery", "Delivered", "Returned"],
+  "Out for Delivery": ["Out for Delivery", "Delivered", "Returned"],
   Delivered: ["Delivered", "Returned", "Refunded"],
   Cancelled: ["Cancelled", "Refunded"],
   Returned: ["Returned", "Refunded"],
@@ -7645,10 +8602,10 @@ function evaluateAppVersion(clientVersion, config) {
   };
 }
 function hashMobileApiKey(rawKey) {
-  return import_crypto7.default.createHash("sha256").update(rawKey).digest("hex");
+  return crypto7.createHash("sha256").update(rawKey).digest("hex");
 }
 function generateMobileApiKey() {
-  const rawKey = `brv_mob_${import_crypto7.default.randomBytes(24).toString("hex")}`;
+  const rawKey = `brv_mob_${crypto7.randomBytes(24).toString("hex")}`;
   return {
     rawKey,
     keyPrefix: rawKey.slice(0, 14),
@@ -7899,25 +8856,25 @@ function buildMobileOpenApiSpec(baseUrl, brandName) {
     }
   };
 }
-var registerMobileUserSchema = import_zod2.z.object({
-  name: import_zod2.z.string().min(2).max(100),
-  email: import_zod2.z.string().email().max(150),
-  phone: import_zod2.z.string().min(6).max(30),
-  password: import_zod2.z.string().min(6).max(120)
+var registerMobileUserSchema = z2.object({
+  name: z2.string().min(2).max(100),
+  email: z2.string().email().max(150),
+  phone: z2.string().min(6).max(30),
+  password: z2.string().min(6).max(120)
 });
-var loginMobileUserSchema = import_zod2.z.object({
-  email: import_zod2.z.string().email().max(150),
-  password: import_zod2.z.string().min(1).max(120)
+var loginMobileUserSchema = z2.object({
+  email: z2.string().email().max(150),
+  password: z2.string().min(1).max(120)
 });
-var deviceRegisterSchema = import_zod2.z.object({
-  pushToken: import_zod2.z.string().min(12).max(512),
-  platform: import_zod2.z.enum(["android", "ios", "flutter", "react-native", "web-hybrid"]),
-  deviceName: import_zod2.z.string().max(120).optional(),
-  appVersion: import_zod2.z.string().max(32).optional()
+var deviceRegisterSchema = z2.object({
+  pushToken: z2.string().min(12).max(512),
+  platform: z2.enum(["android", "ios", "flutter", "react-native", "web-hybrid"]),
+  deviceName: z2.string().max(120).optional(),
+  appVersion: z2.string().max(32).optional()
 });
-var createKeySchema = import_zod2.z.object({
-  name: import_zod2.z.string().min(2).max(80),
-  platform: import_zod2.z.enum(["android", "ios", "flutter", "react-native", "web-hybrid"])
+var createKeySchema = z2.object({
+  name: z2.string().min(2).max(80),
+  platform: z2.enum(["android", "ios", "flutter", "react-native", "web-hybrid"])
 });
 function createMobileCorsMiddleware(getSafeBaseUrl2) {
   return (req, res, next) => {
@@ -7925,9 +8882,18 @@ function createMobileCorsMiddleware(getSafeBaseUrl2) {
     if (origin) {
       const envOrigins = getServerConfig().mobile.allowedOrigins;
       const allowlist = parseAllowedOrigins(envOrigins, getSafeBaseUrl2(req));
+      const reqHost = String(req.get("x-forwarded-host") || req.get("host") || "").replace(/[\r\n\s]/g, "").trim();
+      if (reqHost && /^[a-zA-Z0-9.-]+(:\d{1,5})?$/.test(reqHost)) {
+        const proto = req.protocol === "https" ? "https" : "http";
+        allowlist.add(`${proto}://${reqHost}`);
+      }
+      if (process.env.VERCEL_URL) {
+        allowlist.add(`https://${process.env.VERCEL_URL.trim()}`);
+      }
       const allowed = isOriginAllowed(origin, allowlist);
       if (allowed) {
         res.setHeader("Access-Control-Allow-Origin", origin);
+        res.setHeader("Access-Control-Allow-Credentials", "true");
         res.setHeader("Vary", "Origin");
         res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
         res.setHeader(
@@ -8189,7 +9155,7 @@ function registerMobileApi(deps) {
       }
       const now = (/* @__PURE__ */ new Date()).toISOString();
       const user = await userRepository.create({
-        id: `usr-${import_crypto7.default.randomUUID().slice(0, 8)}`,
+        id: `usr-${crypto7.randomUUID().slice(0, 8)}`,
         name: parsed.data.name.trim(),
         email,
         phone: parsed.data.phone.trim(),
@@ -8401,7 +9367,7 @@ function registerMobileApi(deps) {
       const session = await resolveSessionFromRequest(req, "customer");
       const now = (/* @__PURE__ */ new Date()).toISOString();
       await deviceTokenRepository.upsert({
-        id: `dev-${import_crypto7.default.randomUUID().slice(0, 8)}`,
+        id: `dev-${crypto7.randomUUID().slice(0, 8)}`,
         pushToken: parsed.data.pushToken.trim(),
         platform: parsed.data.platform,
         deviceName: parsed.data.deviceName?.trim(),
@@ -8480,7 +9446,7 @@ function registerMobileApi(deps) {
       }
       const generated = generateMobileApiKey();
       const record = {
-        id: `mkey-${import_crypto7.default.randomUUID().slice(0, 8)}`,
+        id: `mkey-${crypto7.randomUUID().slice(0, 8)}`,
         name: parsed.data.name.trim(),
         platform: parsed.data.platform,
         keyPrefix: generated.keyPrefix,
@@ -8536,13 +9502,13 @@ function registerMobileApi(deps) {
 }
 
 // server/routes/seoRoutes.ts
-var import_fs3 = __toESM(require("fs"), 1);
-var import_path3 = __toESM(require("path"), 1);
-var UPLOADS_DIR = import_path3.default.resolve(process.cwd(), "data", "uploads");
+import fs3 from "fs";
+import path3 from "path";
+var UPLOADS_DIR = path3.resolve(process.cwd(), "data", "uploads");
 function registerSeoAndStaticRoutes(app) {
   app.get("/favicon.ico", (_req, res) => {
-    const crestPath = import_path3.default.resolve(process.cwd(), "public", "assets", "aistudio", "brelvano-crest.png");
-    if (import_fs3.default.existsSync(crestPath)) {
+    const crestPath = path3.resolve(process.cwd(), "public", "assets", "aistudio", "brelvano-crest.png");
+    if (fs3.existsSync(crestPath)) {
       res.type("image/png").sendFile(crestPath);
       return;
     }
@@ -8614,8 +9580,8 @@ ${urls.map(
       res.status(404).json({ error: "Image not found." });
       return;
     }
-    const resolved = import_path3.default.resolve(UPLOADS_DIR, filename);
-    if (!resolved.startsWith(UPLOADS_DIR + import_path3.default.sep) || !import_fs3.default.existsSync(resolved)) {
+    const resolved = path3.resolve(UPLOADS_DIR, filename);
+    if (!resolved.startsWith(UPLOADS_DIR + path3.sep) || !fs3.existsSync(resolved)) {
       res.status(404).json({ error: "Image not found." });
       return;
     }
@@ -8629,40 +9595,40 @@ ${urls.map(
 }
 
 // server/routes/v1Router.ts
-var import_express = __toESM(require("express"), 1);
+import express, { Router } from "express";
 
 // server/controllers/adminController.ts
-var import_zod4 = require("zod");
+import { z as z4 } from "zod";
 
 // server/services/adminOpsService.ts
-var import_crypto8 = __toESM(require("crypto"), 1);
-var import_fs4 = __toESM(require("fs"), 1);
-var import_path4 = __toESM(require("path"), 1);
+import crypto8 from "crypto";
+import fs4 from "fs";
+import path4 from "path";
 
 // server/validators/index.ts
-var import_zod3 = require("zod");
-var addressSchema = import_zod3.z.object({
-  fullName: import_zod3.z.string().min(2).max(120),
-  phone: import_zod3.z.string().min(6).max(30),
-  email: import_zod3.z.string().email().max(150),
-  district: import_zod3.z.string().min(2).max(80),
-  area: import_zod3.z.string().min(2).max(120),
-  streetAddress: import_zod3.z.string().min(4).max(250),
-  postalCode: import_zod3.z.string().max(20).optional()
+import { z as z3 } from "zod";
+var addressSchema = z3.object({
+  fullName: z3.string().min(2).max(120),
+  phone: z3.string().min(6).max(30),
+  email: z3.string().email().max(150),
+  district: z3.string().min(2).max(80),
+  area: z3.string().min(2).max(120),
+  streetAddress: z3.string().min(4).max(250),
+  postalCode: z3.string().max(20).optional()
 });
-var trackVisitSchema = import_zod3.z.object({
-  sessionId: import_zod3.z.string().min(4).max(120),
-  visitorId: import_zod3.z.string().min(4).max(120),
-  utmSource: import_zod3.z.string().max(120).optional(),
-  utmMedium: import_zod3.z.string().max(120).optional(),
-  utmCampaign: import_zod3.z.string().max(120).optional(),
-  referrer: import_zod3.z.string().max(500).optional(),
-  landingPage: import_zod3.z.string().max(300).default("/")
+var trackVisitSchema = z3.object({
+  sessionId: z3.string().min(4).max(120),
+  visitorId: z3.string().min(4).max(120),
+  utmSource: z3.string().max(120).optional(),
+  utmMedium: z3.string().max(120).optional(),
+  utmCampaign: z3.string().max(120).optional(),
+  referrer: z3.string().max(500).optional(),
+  landingPage: z3.string().max(300).default("/")
 });
-var trackEventSchema = import_zod3.z.object({
-  sessionId: import_zod3.z.string().min(4).max(120),
-  visitorId: import_zod3.z.string().min(4).max(120),
-  type: import_zod3.z.enum([
+var trackEventSchema = z3.object({
+  sessionId: z3.string().min(4).max(120),
+  visitorId: z3.string().min(4).max(120),
+  type: z3.enum([
     "page_view",
     "product_view",
     "color_select",
@@ -8674,151 +9640,162 @@ var trackEventSchema = import_zod3.z.object({
     "checkout_start",
     "purchase"
   ]),
-  productId: import_zod3.z.string().max(80).optional(),
-  categoryId: import_zod3.z.string().max(80).optional(),
-  variantId: import_zod3.z.string().max(80).optional(),
-  color: import_zod3.z.string().max(80).optional(),
-  size: import_zod3.z.string().max(40).optional(),
-  quantity: import_zod3.z.number().int().min(1).max(99).optional(),
-  value: import_zod3.z.number().min(0).max(1e7).optional(),
-  firstTouchSource: import_zod3.z.string().max(60).optional(),
-  lastTouchSource: import_zod3.z.string().max(60).optional(),
-  utmCampaign: import_zod3.z.string().max(120).optional(),
-  cartItems: import_zod3.z.array(
-    import_zod3.z.object({
-      productId: import_zod3.z.string(),
-      productName: import_zod3.z.string(),
-      variantId: import_zod3.z.string(),
-      color: import_zod3.z.string(),
-      size: import_zod3.z.string(),
-      quantity: import_zod3.z.number().int().min(1),
-      unitPrice: import_zod3.z.number().min(0)
+  productId: z3.string().max(80).optional(),
+  categoryId: z3.string().max(80).optional(),
+  variantId: z3.string().max(80).optional(),
+  color: z3.string().max(80).optional(),
+  size: z3.string().max(40).optional(),
+  quantity: z3.number().int().min(1).max(99).optional(),
+  value: z3.number().min(0).max(1e7).optional(),
+  firstTouchSource: z3.string().max(60).optional(),
+  lastTouchSource: z3.string().max(60).optional(),
+  utmCampaign: z3.string().max(120).optional(),
+  cartItems: z3.array(
+    z3.object({
+      productId: z3.string(),
+      productName: z3.string(),
+      variantId: z3.string(),
+      color: z3.string(),
+      size: z3.string(),
+      quantity: z3.number().int().min(1),
+      unitPrice: z3.number().min(0)
     })
   ).optional()
 });
-var registerSchema = import_zod3.z.object({
-  name: import_zod3.z.string().min(2).max(100),
-  email: import_zod3.z.string().email().max(150),
-  phone: import_zod3.z.string().min(6).max(30),
-  password: import_zod3.z.string().min(6).max(120)
+var registerSchema = z3.object({
+  name: z3.string().min(2).max(100),
+  email: z3.string().email().max(150),
+  phone: z3.string().min(6).max(30),
+  password: z3.string().min(6).max(120)
 });
-var loginSchema = import_zod3.z.object({
-  email: import_zod3.z.string().email().max(150),
-  password: import_zod3.z.string().min(1).max(120)
+var loginSchema = z3.object({
+  email: z3.string().email().max(150),
+  password: z3.string().min(1).max(120)
 });
-var resetPasswordSchema = import_zod3.z.object({
-  email: import_zod3.z.string().email().max(150),
-  token: import_zod3.z.string().min(32).max(128),
-  newPassword: import_zod3.z.string().min(6).max(120)
+var resetPasswordSchema = z3.object({
+  email: z3.string().email().max(150),
+  token: z3.string().min(32).max(128),
+  newPassword: z3.string().min(6).max(120)
 });
-var changePasswordSchema = import_zod3.z.object({
-  currentPassword: import_zod3.z.string().min(1).max(120),
-  newPassword: import_zod3.z.string().min(6).max(120)
+var changePasswordSchema = z3.object({
+  currentPassword: z3.string().min(1).max(120),
+  newPassword: z3.string().min(6).max(120)
 });
-var cartSyncSchema = import_zod3.z.object({
-  sessionId: import_zod3.z.string().min(4).max(120),
-  email: import_zod3.z.string().email().max(150).optional(),
-  items: import_zod3.z.array(
-    import_zod3.z.object({
-      productId: import_zod3.z.string().min(1).max(80),
-      productName: import_zod3.z.string().min(1).max(160),
-      variantId: import_zod3.z.string().min(1).max(80),
-      color: import_zod3.z.string().min(1).max(60),
-      size: import_zod3.z.string().min(1).max(40),
-      quantity: import_zod3.z.number().int().min(1).max(99),
-      unitPrice: import_zod3.z.number().min(0).max(1e7)
+var cartSyncSchema = z3.object({
+  sessionId: z3.string().min(4).max(120),
+  email: z3.string().email().max(150).optional(),
+  items: z3.array(
+    z3.object({
+      productId: z3.string().min(1).max(80),
+      productName: z3.string().min(1).max(160),
+      variantId: z3.string().min(1).max(80),
+      color: z3.string().min(1).max(60),
+      size: z3.string().min(1).max(40),
+      quantity: z3.number().int().min(1).max(99),
+      unitPrice: z3.number().min(0).max(1e7),
+      itemType: z3.enum(["product", "combo"]).optional(),
+      comboId: z3.string().max(80).optional()
     })
   ).max(50)
 });
-var createOrderSchema = import_zod3.z.object({
+var createOrderSchema = z3.object({
   shippingAddress: addressSchema,
   billingAddress: addressSchema.optional(),
-  items: import_zod3.z.array(
-    import_zod3.z.object({
-      productId: import_zod3.z.string(),
-      variantId: import_zod3.z.string(),
-      quantity: import_zod3.z.number().int().min(1).max(20)
+  items: z3.array(
+    z3.object({
+      productId: z3.string(),
+      variantId: z3.string(),
+      quantity: z3.number().int().min(1).max(20)
     })
-  ).min(1),
-  couponCode: import_zod3.z.string().max(40).optional().nullable(),
-  paymentMethod: import_zod3.z.enum(["Cash on Delivery", "bKash", "Nagad", "Card"]),
-  paymentReference: import_zod3.z.string().max(120).optional(),
-  sessionId: import_zod3.z.string().max(120).optional(),
-  visitorId: import_zod3.z.string().max(120).optional(),
-  firstTouchSource: import_zod3.z.string().max(60).optional(),
-  lastTouchSource: import_zod3.z.string().max(60).optional(),
-  utmCampaign: import_zod3.z.string().max(120).optional(),
-  idempotencyKey: import_zod3.z.string().min(8).max(80).optional()
+  ).default([]),
+  comboItems: z3.array(
+    z3.object({
+      comboId: z3.string().min(1).max(80),
+      quantity: z3.number().int().min(1).max(20)
+    })
+  ).optional().default([]),
+  couponCode: z3.string().max(40).optional().nullable(),
+  paymentMethod: z3.enum(["Cash on Delivery", "bKash", "Nagad", "Card"]),
+  paymentReference: z3.string().max(120).optional(),
+  customerNote: z3.string().max(500).optional(),
+  sessionId: z3.string().max(120).optional(),
+  visitorId: z3.string().max(120).optional(),
+  firstTouchSource: z3.string().max(60).optional(),
+  lastTouchSource: z3.string().max(60).optional(),
+  utmCampaign: z3.string().max(120).optional(),
+  idempotencyKey: z3.string().min(8).max(80).optional()
+}).refine((data) => (data.items?.length || 0) + (data.comboItems?.length || 0) >= 1, {
+  message: "At least one product or combo item is required."
 });
-var reviewSchema2 = import_zod3.z.object({
-  customerName: import_zod3.z.string().min(2).max(80),
-  customerEmail: import_zod3.z.string().email().max(150).optional(),
-  rating: import_zod3.z.number().int().min(1).max(5),
-  title: import_zod3.z.string().min(2).max(120),
-  comment: import_zod3.z.string().min(6).max(1e3),
-  orderNumber: import_zod3.z.string().max(40).optional(),
-  confirmToken: import_zod3.z.string().max(160).optional()
+var reviewSchema2 = z3.object({
+  customerName: z3.string().min(2).max(80),
+  customerEmail: z3.string().email().max(150).optional(),
+  rating: z3.number().int().min(1).max(5),
+  title: z3.string().min(2).max(120),
+  comment: z3.string().min(6).max(1e3),
+  orderNumber: z3.string().max(40).optional(),
+  confirmToken: z3.string().max(160).optional()
 });
-var confirmDeliverySchema = import_zod3.z.object({
-  confirmToken: import_zod3.z.string().min(16).max(200).optional()
+var confirmDeliverySchema = z3.object({
+  confirmToken: z3.string().min(16).max(200).optional()
 });
-var verifyPaymentSchema = import_zod3.z.object({
-  action: import_zod3.z.enum(["verify", "reject"]),
-  note: import_zod3.z.string().max(300).optional(),
-  verifiedReference: import_zod3.z.string().max(120).optional()
+var verifyPaymentSchema = z3.object({
+  action: z3.enum(["verify", "reject"]),
+  note: z3.string().max(300).optional(),
+  verifiedReference: z3.string().max(120).optional()
 });
-var couponUpsertSchema = import_zod3.z.object({
-  code: import_zod3.z.string().trim().min(3).max(32),
-  type: import_zod3.z.enum(["percentage", "fixed"]),
-  value: import_zod3.z.number().positive(),
-  minOrderAmount: import_zod3.z.number().min(0).default(0),
-  maxDiscount: import_zod3.z.number().min(0).optional().nullable(),
-  usageLimit: import_zod3.z.number().int().min(0).default(100),
-  perCustomerLimit: import_zod3.z.number().int().min(0).optional().default(0),
-  active: import_zod3.z.boolean().optional().default(true),
-  expiresAt: import_zod3.z.string().min(4).max(60)
+var couponUpsertSchema = z3.object({
+  code: z3.string().trim().min(3).max(32),
+  type: z3.enum(["percentage", "fixed"]),
+  value: z3.number().positive(),
+  minOrderAmount: z3.number().min(0).default(0),
+  maxDiscount: z3.number().min(0).optional().nullable(),
+  usageLimit: z3.number().int().min(0).default(100),
+  perCustomerLimit: z3.number().int().min(0).optional().default(0),
+  active: z3.boolean().optional().default(true),
+  expiresAt: z3.string().min(4).max(60)
 });
-var claimAdminSchema = import_zod3.z.object({
-  email: import_zod3.z.string().email().max(150),
-  password: import_zod3.z.string().min(8).max(120),
-  name: import_zod3.z.string().min(2).max(100).optional()
+var claimAdminSchema = z3.object({
+  email: z3.string().email().max(150),
+  password: z3.string().min(8).max(120),
+  name: z3.string().min(2).max(100).optional()
 });
-var variantSchema = import_zod3.z.object({
-  id: import_zod3.z.string().optional(),
-  color: import_zod3.z.string().min(1).max(60),
-  colorHex: import_zod3.z.string().regex(/^#[0-9A-Fa-f]{3,8}$/),
-  size: import_zod3.z.string().min(1).max(30),
-  sku: import_zod3.z.string().min(2).max(60),
-  stock: import_zod3.z.number().int().min(0).max(1e5),
-  priceAdjustment: import_zod3.z.number().min(-1e5).max(1e5).default(0),
-  image: import_zod3.z.string().optional(),
-  available: import_zod3.z.boolean().default(true)
+var variantSchema = z3.object({
+  id: z3.string().optional(),
+  color: z3.string().min(1).max(60),
+  colorHex: z3.string().regex(/^#[0-9A-Fa-f]{3,8}$/),
+  size: z3.string().min(1).max(30),
+  sku: z3.string().min(2).max(60),
+  stock: z3.number().int().min(0).max(1e5),
+  priceAdjustment: z3.number().min(-1e5).max(1e5).default(0),
+  image: z3.string().optional(),
+  available: z3.boolean().default(true)
 });
-var productUpsertSchema = import_zod3.z.object({
-  name: import_zod3.z.string().min(2).max(160),
-  slug: import_zod3.z.string().min(2).max(180).optional(),
-  sku: import_zod3.z.string().min(2).max(60),
-  brand: import_zod3.z.string().max(100).default("Brelvano"),
-  categoryId: import_zod3.z.string().min(2),
-  subcategory: import_zod3.z.string().max(80).default("General"),
-  description: import_zod3.z.string().min(4).max(3e3),
-  regularPrice: import_zod3.z.number().min(1),
-  discountedPrice: import_zod3.z.number().min(1),
-  images: import_zod3.z.array(import_zod3.z.string()).default([]),
-  variants: import_zod3.z.array(variantSchema).min(1),
-  specifications: import_zod3.z.record(import_zod3.z.string(), import_zod3.z.string()).default({}),
-  sizeSelectionEnabled: import_zod3.z.boolean().default(true),
-  status: import_zod3.z.enum(["Active", "Draft", "Archived"]).default("Active"),
-  featured: import_zod3.z.boolean().default(false),
-  newArrival: import_zod3.z.boolean().default(false),
-  bestSeller: import_zod3.z.boolean().default(false),
-  trending: import_zod3.z.boolean().default(false),
-  specialOffer: import_zod3.z.boolean().default(false)
+var productUpsertSchema = z3.object({
+  name: z3.string().min(2).max(160),
+  slug: z3.string().min(2).max(180).optional(),
+  sku: z3.string().min(2).max(60),
+  brand: z3.string().max(100).default("Brelvano"),
+  categoryId: z3.string().min(2),
+  subcategory: z3.string().max(80).default("General"),
+  description: z3.string().min(4).max(3e3),
+  regularPrice: z3.number().min(1),
+  discountedPrice: z3.number().min(1),
+  images: z3.array(z3.string()).default([]),
+  variants: z3.array(variantSchema).min(1),
+  specifications: z3.record(z3.string(), z3.string()).default({}),
+  sizeSelectionEnabled: z3.boolean().default(true),
+  status: z3.enum(["Active", "Draft", "Archived"]).default("Active"),
+  featured: z3.boolean().default(false),
+  newArrival: z3.boolean().default(false),
+  bestSeller: z3.boolean().default(false),
+  trending: z3.boolean().default(false),
+  specialOffer: z3.boolean().default(false)
 });
-var adminTeamMemberSchema = import_zod3.z.object({
-  name: import_zod3.z.string().min(2).max(100),
-  email: import_zod3.z.string().email().max(150),
-  role: import_zod3.z.enum([
+var adminTeamMemberSchema = z3.object({
+  name: z3.string().min(2).max(100),
+  email: z3.string().email().max(150),
+  role: z3.enum([
     "Super Admin",
     "Admin",
     "Product Manager",
@@ -8826,70 +9803,189 @@ var adminTeamMemberSchema = import_zod3.z.object({
     "Marketing Manager",
     "Customer Support"
   ]),
-  password: import_zod3.z.string().min(8).max(120)
+  password: z3.string().min(8).max(120)
 });
-var contactInfoSchema = import_zod3.z.object({
-  businessName: import_zod3.z.string().trim().min(2).max(100),
-  phone: import_zod3.z.string().trim().min(5).max(40),
-  whatsappNumber: import_zod3.z.string().trim().max(40).default(""),
-  email: import_zod3.z.string().trim().email().max(150),
-  address: import_zod3.z.string().trim().min(4).max(300),
-  facebookUrl: import_zod3.z.string().trim().max(300).default(""),
-  instagramUrl: import_zod3.z.string().trim().max(300).default(""),
-  tiktokUrl: import_zod3.z.string().trim().max(300).optional().default(""),
-  youtubeUrl: import_zod3.z.string().trim().max(300).optional().default(""),
-  otherSocialLinks: import_zod3.z.array(
-    import_zod3.z.object({
-      platform: import_zod3.z.string().trim().min(1).max(40),
-      label: import_zod3.z.string().trim().max(60).optional(),
-      url: import_zod3.z.string().trim().min(1).max(300)
+var contactInfoSchema = z3.object({
+  businessName: z3.string().trim().min(2).max(100),
+  phone: z3.string().trim().min(5).max(40),
+  whatsappNumber: z3.string().trim().max(40).default(""),
+  email: z3.string().trim().email().max(150),
+  address: z3.string().trim().min(4).max(300),
+  facebookUrl: z3.string().trim().max(300).default(""),
+  instagramUrl: z3.string().trim().max(300).default(""),
+  tiktokUrl: z3.string().trim().max(300).optional().default(""),
+  youtubeUrl: z3.string().trim().max(300).optional().default(""),
+  otherSocialLinks: z3.array(
+    z3.object({
+      platform: z3.string().trim().min(1).max(40),
+      label: z3.string().trim().max(60).optional(),
+      url: z3.string().trim().min(1).max(300)
     })
   ).max(8).optional().default([]),
-  customerSupportInfo: import_zod3.z.string().trim().max(500).default(""),
-  openingHours: import_zod3.z.string().trim().min(2).max(160)
+  customerSupportInfo: z3.string().trim().max(500).default(""),
+  openingHours: z3.string().trim().min(2).max(160)
 });
-var announcementUpdateSchema = import_zod3.z.object({
-  enabled: import_zod3.z.boolean(),
-  text: import_zod3.z.string().trim().max(300).default(""),
-  promoMessage: import_zod3.z.string().trim().max(240).optional().default(""),
-  promoCode: import_zod3.z.string().trim().max(40).optional().default(""),
-  insideDhakaCharge: import_zod3.z.number().min(0).max(1e5).optional(),
-  outsideDhakaCharge: import_zod3.z.number().min(0).max(1e5).optional(),
-  freeShippingThreshold: import_zod3.z.number().min(0).max(1e6).optional(),
-  backgroundColor: import_zod3.z.string().trim().regex(/^#[0-9A-Fa-f]{3,6}$/).default("#141414"),
-  textColor: import_zod3.z.string().trim().regex(/^#[0-9A-Fa-f]{3,6}$/).default("#C5A059"),
-  startsAt: import_zod3.z.string().max(60).optional().nullable(),
-  endsAt: import_zod3.z.string().max(60).optional().nullable(),
-  status: import_zod3.z.enum(["draft", "published"]).default("published"),
-  publishNewVersion: import_zod3.z.boolean().optional().default(false)
+var announcementUpdateSchema = z3.object({
+  enabled: z3.boolean(),
+  text: z3.string().trim().max(300).default(""),
+  promoMessage: z3.string().trim().max(240).optional().default(""),
+  promoCode: z3.string().trim().max(40).optional().default(""),
+  insideDhakaCharge: z3.number().min(0).max(1e5).optional(),
+  outsideDhakaCharge: z3.number().min(0).max(1e5).optional(),
+  freeShippingThreshold: z3.number().min(0).max(1e6).optional(),
+  backgroundColor: z3.string().trim().regex(/^#[0-9A-Fa-f]{3,6}$/).default("#141414"),
+  textColor: z3.string().trim().regex(/^#[0-9A-Fa-f]{3,6}$/).default("#C5A059"),
+  startsAt: z3.string().max(60).optional().nullable(),
+  endsAt: z3.string().max(60).optional().nullable(),
+  status: z3.enum(["draft", "published"]).default("published"),
+  publishNewVersion: z3.boolean().optional().default(false)
 });
-var popupUpsertSchema = import_zod3.z.object({
-  name: import_zod3.z.string().trim().min(2).max(140),
-  title: import_zod3.z.string().trim().min(2).max(160),
-  description: import_zod3.z.string().trim().max(1e3).default(""),
-  offerText: import_zod3.z.string().trim().max(160).optional().default(""),
-  couponCode: import_zod3.z.string().trim().max(40).optional().default(""),
-  bannerImage: import_zod3.z.string().trim().max(500).optional().default(""),
-  ctaText: import_zod3.z.string().trim().min(1).max(60).default("Shop Collection"),
-  ctaUrl: import_zod3.z.string().trim().min(1).max(500).default("/shop"),
-  delaySeconds: import_zod3.z.number().min(0).max(60).default(2),
-  frequency: import_zod3.z.enum(["once_per_session", "once_per_visitor", "every_24h", "always"]).default("once_per_session"),
-  deviceTarget: import_zod3.z.enum(["both", "desktop", "mobile"]).default("both"),
-  startsAt: import_zod3.z.string().max(60).optional().nullable(),
-  endsAt: import_zod3.z.string().max(60).optional().nullable(),
-  status: import_zod3.z.enum(["draft", "published"]).default("draft")
+var popupUpsertSchema = z3.object({
+  name: z3.string().trim().min(2).max(140),
+  title: z3.string().trim().min(2).max(160),
+  description: z3.string().trim().max(1e3).default(""),
+  offerText: z3.string().trim().max(160).optional().default(""),
+  couponCode: z3.string().trim().max(40).optional().default(""),
+  bannerImage: z3.string().trim().max(500).optional().default(""),
+  ctaText: z3.string().trim().min(1).max(60).default("Shop Collection"),
+  ctaUrl: z3.string().trim().min(1).max(500).default("/shop"),
+  delaySeconds: z3.number().min(0).max(60).default(2),
+  frequency: z3.enum(["once_per_session", "once_per_visitor", "every_24h", "always"]).default("once_per_session"),
+  deviceTarget: z3.enum(["both", "desktop", "mobile"]).default("both"),
+  startsAt: z3.string().max(60).optional().nullable(),
+  endsAt: z3.string().max(60).optional().nullable(),
+  status: z3.enum(["draft", "published"]).default("draft")
 });
 var ORDER_STATUS_VALUES = [
   "New",
   "Pending",
   "Confirmed",
   "Processing",
+  "Packed",
   "Shipped",
+  "Out for Delivery",
   "Delivered",
   "Cancelled",
   "Returned",
   "Refunded"
 ];
+var orderAdminUpdateSchema = z3.object({
+  status: z3.enum([
+    "New",
+    "Pending",
+    "Confirmed",
+    "Processing",
+    "Packed",
+    "Shipped",
+    "Out for Delivery",
+    "Delivered",
+    "Cancelled",
+    "Returned",
+    "Refunded"
+  ]),
+  courierName: z3.string().max(80).optional(),
+  trackingCode: z3.string().max(80).optional(),
+  trackingUrl: z3.string().max(500).optional(),
+  estimatedDeliveryDate: z3.string().max(60).optional().nullable(),
+  internalNote: z3.string().max(1e3).optional(),
+  note: z3.string().max(400).optional()
+});
+var comboUpsertSchema = z3.object({
+  name: z3.string().trim().min(2).max(160),
+  slug: z3.string().trim().min(2).max(180).optional(),
+  description: z3.string().trim().max(3e3).default(""),
+  image: z3.string().trim().max(500).optional().default(""),
+  items: z3.array(
+    z3.object({
+      productId: z3.string().min(1).max(80),
+      variantId: z3.string().min(1).max(80),
+      quantity: z3.number().int().min(1).max(50)
+    })
+  ).min(1).max(25),
+  discountedPrice: z3.number().min(0).max(1e7),
+  active: z3.boolean().optional().default(true),
+  featured: z3.boolean().optional().default(false),
+  startsAt: z3.string().max(60).optional().nullable(),
+  endsAt: z3.string().max(60).optional().nullable()
+});
+var wholesalerUpsertSchema = z3.object({
+  name: z3.string().trim().min(2).max(120),
+  companyName: z3.string().trim().max(160).optional(),
+  contactPerson: z3.string().trim().max(100).optional(),
+  phone: z3.string().trim().min(6).max(30),
+  whatsappNumber: z3.string().trim().max(30).optional().default(""),
+  email: z3.string().trim().max(150).optional().default(""),
+  facebookUrl: z3.string().trim().max(300).optional().default(""),
+  address: z3.string().trim().max(300).optional().default("Dhaka, Bangladesh"),
+  paymentTerms: z3.string().trim().max(120).optional(),
+  notes: z3.string().trim().max(1e3).optional(),
+  active: z3.boolean().optional().default(true)
+});
+var purchaseUpsertSchema = z3.object({
+  wholesalerId: z3.string().min(2).max(80),
+  invoiceNumber: z3.string().trim().max(80).optional(),
+  purchaseDate: z3.string().max(60).optional(),
+  expectedDeliveryDate: z3.string().max(60).optional(),
+  status: z3.enum(["Draft", "Pending"]).optional(),
+  additionalCost: z3.number().min(0).max(1e7).optional().default(0),
+  paidAmount: z3.number().min(0).max(1e7).optional().default(0),
+  paymentMethod: z3.enum(["Cash", "Bank Transfer", "bKash", "Nagad", "Cheque", "Other"]).optional(),
+  paymentReference: z3.string().trim().max(120).optional(),
+  invoiceAttachment: z3.string().trim().max(500).optional(),
+  notes: z3.string().trim().max(1e3).optional(),
+  items: z3.array(
+    z3.object({
+      productId: z3.string().min(1).max(80),
+      variantId: z3.string().min(1).max(80),
+      orderedQuantity: z3.number().int().min(1).max(1e5),
+      unitCost: z3.number().min(0).max(1e7),
+      note: z3.string().trim().max(240).optional()
+    })
+  ).min(1).max(100)
+});
+var purchasePatchSchema = z3.object({
+  status: z3.enum(["Draft", "Pending", "Cancelled"]).optional(),
+  additionalCost: z3.number().min(0).max(1e7).optional(),
+  invoiceNumber: z3.string().trim().max(80).optional(),
+  invoiceAttachment: z3.string().trim().max(500).optional(),
+  notes: z3.string().trim().max(1e3).optional(),
+  items: z3.array(
+    z3.object({
+      productId: z3.string().min(1).max(80),
+      variantId: z3.string().min(1).max(80),
+      orderedQuantity: z3.number().int().min(1).max(1e5),
+      unitCost: z3.number().min(0).max(1e7),
+      note: z3.string().trim().max(240).optional()
+    })
+  ).min(1).max(100).optional()
+});
+var receivePurchaseSchema = z3.object({
+  items: z3.array(
+    z3.object({
+      variantId: z3.string().min(1).max(80),
+      quantity: z3.number().int().min(0).max(1e5)
+    })
+  ).optional(),
+  note: z3.string().trim().max(300).optional()
+});
+var supplierPaymentSchema2 = z3.object({
+  purchaseId: z3.string().max(80).optional(),
+  amount: z3.number().positive().max(1e8),
+  paymentMethod: z3.enum(["Cash", "Bank Transfer", "bKash", "Nagad", "Cheque", "Other"]),
+  reference: z3.string().trim().max(120).optional(),
+  note: z3.string().trim().max(300).optional(),
+  paymentDate: z3.string().max(60).optional()
+});
+var inventoryMovementSchema = z3.object({
+  productId: z3.string().min(1).max(80),
+  variantId: z3.string().min(1).max(80),
+  transactionType: z3.enum(["Stock Adjustment", "Damaged Stock", "Supplier Return"]),
+  quantity: z3.number().int().min(1).max(1e5),
+  direction: z3.enum(["add", "deduct"]).optional(),
+  wholesalerId: z3.string().max(80).optional(),
+  reason: z3.string().trim().max(200).optional(),
+  notes: z3.string().trim().max(400).optional()
+});
 var ALLOWED_REPORT_TYPES = /* @__PURE__ */ new Set([
   "sales",
   "revenue",
@@ -8905,14 +10001,14 @@ var ALLOWED_REPORT_TYPES = /* @__PURE__ */ new Set([
 ]);
 
 // server/services/adminOpsService.ts
-var UPLOADS_DIR2 = import_path4.default.resolve(process.cwd(), "data", "uploads");
+var UPLOADS_DIR2 = path4.resolve(process.cwd(), "data", "uploads");
 var MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 var adminOpsService = {
   // Public Tracking Ingestion
   async recordVisit(data) {
     const classified = classifyTrafficSource(data.utmSource, data.utmMedium, data.referrer);
     await analyticsRepository.recordTraffic({
-      id: `trf-${import_crypto8.default.randomUUID().slice(0, 10)}`,
+      id: `trf-${crypto8.randomUUID().slice(0, 10)}`,
       sessionId: data.sessionId,
       visitorId: data.visitorId,
       source: classified.source,
@@ -8931,7 +10027,7 @@ var adminOpsService = {
     const lastTouch = d.lastTouchSource || firstTouch;
     const now = (/* @__PURE__ */ new Date()).toISOString();
     await analyticsRepository.recordEvent({
-      id: `ev-${import_crypto8.default.randomUUID().slice(0, 10)}`,
+      id: `ev-${crypto8.randomUUID().slice(0, 10)}`,
       sessionId: d.sessionId,
       visitorId: d.visitorId,
       userId: customerSession?.subjectId || null,
@@ -8985,7 +10081,7 @@ var adminOpsService = {
       throw new HttpError(400, "Please enter a valid email address.");
     }
     await newsletterRepository.subscribeIfNew({
-      id: `sub-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `sub-${crypto8.randomUUID().slice(0, 8)}`,
       email,
       subscribedAt: (/* @__PURE__ */ new Date()).toISOString(),
       source: String(source || "Homepage").slice(0, 40)
@@ -9129,7 +10225,7 @@ var adminOpsService = {
     }
     const updated = await userRepository.updateById(id, patch) || user;
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "CUSTOMER_UPDATED",
@@ -9166,7 +10262,7 @@ var adminOpsService = {
     const expiresAt = parseSafeIsoDate(body.expiresAt, "2027-12-31T23:59:59.000Z");
     if (!expiresAt) throw new HttpError(400, "Invalid coupon expiration date.");
     const coupon = await couponRepository.create({
-      id: `cpn-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `cpn-${crypto8.randomUUID().slice(0, 8)}`,
       code,
       type,
       value,
@@ -9179,7 +10275,7 @@ var adminOpsService = {
       expiresAt
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "COUPON_CREATED",
@@ -9227,7 +10323,7 @@ var adminOpsService = {
       expiresAt
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "COUPON_UPDATED",
@@ -9242,7 +10338,7 @@ var adminOpsService = {
     const updated = typeof active === "boolean" ? await couponRepository.updateById(id, { active }) || existing : existing;
     if (admin) {
       await auditLogRepository.record({
-        id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+        id: `log-${crypto8.randomUUID().slice(0, 8)}`,
         adminEmail: admin.email,
         adminRole: admin.role,
         action: "COUPON_TOGGLED",
@@ -9259,7 +10355,7 @@ var adminOpsService = {
     if (!ok) throw new HttpError(404, "Coupon not found.");
     if (admin) {
       await auditLogRepository.record({
-        id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+        id: `log-${crypto8.randomUUID().slice(0, 8)}`,
         adminEmail: admin.email,
         adminRole: admin.role,
         action: "COUPON_DELETED",
@@ -9285,7 +10381,7 @@ var adminOpsService = {
     ];
     const campType = allowedCampaignTypes.includes(body.type) ? body.type : "Promo Banner";
     const campaign = await campaignRepository.create({
-      id: `cmp-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `cmp-${crypto8.randomUUID().slice(0, 8)}`,
       name,
       type: campType,
       headline,
@@ -9297,7 +10393,7 @@ var adminOpsService = {
       endsAt
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "CAMPAIGN_CREATED",
@@ -9310,7 +10406,7 @@ var adminOpsService = {
     const cart = await cartRepository.findBySessionId(sessionId);
     if (!cart) throw new HttpError(404, "Cart session not found.");
     await notificationRepository.record({
-      id: `ntf-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `ntf-${crypto8.randomUUID().slice(0, 8)}`,
       channel: "Email",
       category: "Abandoned Cart",
       recipient: cart.email || `session:${cart.sessionId}`,
@@ -9403,7 +10499,7 @@ var adminOpsService = {
     }
     const saved = await storeSettingsRepository.save(s);
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "SETTINGS_UPDATED",
@@ -9495,7 +10591,7 @@ var adminOpsService = {
     next.storeHours = contact.openingHours;
     const saved = await storeSettingsRepository.save(next);
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "CONTACT_UPDATED",
@@ -9544,7 +10640,7 @@ var adminOpsService = {
     const nextVersion = bumpVersion ? (prevAnn.version || 1) + 1 : prevAnn.version || 1;
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const announcement = {
-      id: bumpVersion ? `ann-v${nextVersion}-${import_crypto8.default.randomUUID().slice(0, 4)}` : prevAnn.id || "ann-v1",
+      id: bumpVersion ? `ann-v${nextVersion}-${crypto8.randomUUID().slice(0, 4)}` : prevAnn.id || "ann-v1",
       version: nextVersion,
       enabled: payload.enabled,
       text: payload.text.trim(),
@@ -9565,7 +10661,7 @@ var adminOpsService = {
     next.announcementBar = announcement.enabled && announcement.status === "published" ? announcement.text : "";
     const saved = await storeSettingsRepository.save(next);
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "ANNOUNCEMENT_UPDATED",
@@ -9590,7 +10686,7 @@ var adminOpsService = {
     next.popupGlobalEnabled = enabled;
     const saved = await storeSettingsRepository.save(next);
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "POPUP_GLOBAL_TOGGLED",
@@ -9613,7 +10709,7 @@ var adminOpsService = {
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const popup = {
-      id: `pop-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `pop-${crypto8.randomUUID().slice(0, 8)}`,
       name: payload.name.trim(),
       title: payload.title.trim(),
       description: String(payload.description || "").trim(),
@@ -9633,7 +10729,7 @@ var adminOpsService = {
     };
     const created = await popupRepository.create(popup);
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "POPUP_CREATED",
@@ -9675,7 +10771,7 @@ var adminOpsService = {
       updatedAt: now
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "POPUP_UPDATED",
@@ -9690,7 +10786,7 @@ var adminOpsService = {
     const removed = await popupRepository.deleteById(id);
     if (!removed) throw new HttpError(404, "Popup campaign not found.");
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "POPUP_DELETED",
@@ -9704,7 +10800,7 @@ var adminOpsService = {
     const result = await sendTestResendEmail(recipient, settings, baseUrl);
     await Promise.all([
       notificationRepository.record({
-        id: `ntf-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+        id: `ntf-${crypto8.randomUUID().slice(0, 8)}`,
         channel: "Email",
         category: "Admin Alert",
         recipient: result.recipient,
@@ -9717,7 +10813,7 @@ var adminOpsService = {
         createdAt: result.sentAt
       }),
       auditLogRepository.record({
-        id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+        id: `log-${crypto8.randomUUID().slice(0, 8)}`,
         adminEmail: admin.email,
         adminRole: admin.role,
         action: "RESEND_TEST_EMAIL",
@@ -9746,7 +10842,7 @@ var adminOpsService = {
       throw new HttpError(400, "File content is not a valid PNG, JPG, WebP, or GIF image.");
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
-    const assetId = `med-${import_crypto8.default.randomUUID().slice(0, 8)}`;
+    const assetId = `med-${crypto8.randomUUID().slice(0, 8)}`;
     const cfg = getServerConfig();
     if (isCloudinaryConfigured()) {
       const uploaded = await uploadImageToCloudinary({
@@ -9770,7 +10866,7 @@ var adminOpsService = {
         createdAt: now
       });
       await auditLogRepository.record({
-        id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+        id: `log-${crypto8.randomUUID().slice(0, 8)}`,
         adminEmail: admin.email,
         adminRole: admin.role,
         action: "IMAGE_UPLOADED",
@@ -9793,15 +10889,15 @@ var adminOpsService = {
         "CLOUDINARY_UNAVAILABLE"
       );
     }
-    if (!import_fs4.default.existsSync(UPLOADS_DIR2)) {
-      import_fs4.default.mkdirSync(UPLOADS_DIR2, { recursive: true, mode: 493 });
+    if (!fs4.existsSync(UPLOADS_DIR2)) {
+      fs4.mkdirSync(UPLOADS_DIR2, { recursive: true, mode: 493 });
     }
-    const filename = `img-${import_crypto8.default.randomUUID()}.${detected.ext}`;
-    const dest = import_path4.default.resolve(UPLOADS_DIR2, filename);
-    if (!dest.startsWith(UPLOADS_DIR2 + import_path4.default.sep)) {
+    const filename = `img-${crypto8.randomUUID()}.${detected.ext}`;
+    const dest = path4.resolve(UPLOADS_DIR2, filename);
+    if (!dest.startsWith(UPLOADS_DIR2 + path4.sep)) {
       throw new HttpError(400, "Invalid upload destination.");
     }
-    import_fs4.default.writeFileSync(dest, buffer, { mode: 420 });
+    fs4.writeFileSync(dest, buffer, { mode: 420 });
     const localUrl = `/uploads/${filename}`;
     await mediaRepository.create({
       id: assetId,
@@ -9816,7 +10912,7 @@ var adminOpsService = {
       createdAt: now
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "IMAGE_UPLOADED",
@@ -9843,18 +10939,18 @@ var adminOpsService = {
     if (asset.storageProvider === "cloudinary" && asset.publicId) {
       await deleteCloudinaryImage(asset.publicId);
     } else if (asset.storageProvider === "local" && asset.url.startsWith("/uploads/")) {
-      const filename = import_path4.default.basename(asset.url);
-      const targetPath = import_path4.default.resolve(UPLOADS_DIR2, filename);
-      if (targetPath.startsWith(UPLOADS_DIR2 + import_path4.default.sep) && import_fs4.default.existsSync(targetPath)) {
+      const filename = path4.basename(asset.url);
+      const targetPath = path4.resolve(UPLOADS_DIR2, filename);
+      if (targetPath.startsWith(UPLOADS_DIR2 + path4.sep) && fs4.existsSync(targetPath)) {
         try {
-          import_fs4.default.unlinkSync(targetPath);
+          fs4.unlinkSync(targetPath);
         } catch {
         }
       }
     }
     await mediaRepository.deleteById(asset.id);
     await auditLogRepository.record({
-      id: `log-${import_crypto8.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto8.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "IMAGE_DELETED",
@@ -10028,10 +11124,10 @@ var adminOpsService = {
 };
 
 // server/services/authService.ts
-var import_crypto9 = __toESM(require("crypto"), 1);
+import crypto9 from "crypto";
 var PASSWORD_RESET_TTL_MS = 30 * 60 * 1e3;
 function hashResetToken(rawToken) {
-  return import_crypto9.default.createHash("sha256").update(rawToken).digest("hex");
+  return crypto9.createHash("sha256").update(rawToken).digest("hex");
 }
 var authService = {
   async registerCustomer(payload, baseUrl) {
@@ -10042,7 +11138,7 @@ var authService = {
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const user = {
-      id: `usr-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+      id: `usr-${crypto9.randomUUID().slice(0, 8)}`,
       name: payload.name.trim(),
       email,
       phone: payload.phone.trim(),
@@ -10071,7 +11167,7 @@ var authService = {
     ]);
     await Promise.all([
       notificationRepository.record({
-        id: `ntf-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+        id: `ntf-${crypto9.randomUUID().slice(0, 8)}`,
         channel: "Email",
         category: "Account",
         recipient: welcomeRes.recipient,
@@ -10084,7 +11180,7 @@ var authService = {
         createdAt: welcomeRes.sentAt
       }),
       notificationRepository.record({
-        id: `ntf-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+        id: `ntf-${crypto9.randomUUID().slice(0, 8)}`,
         channel: "Email",
         category: "Admin Alert",
         recipient: adminAlertRes.recipient,
@@ -10143,11 +11239,11 @@ var authService = {
     }
     const user = await userRepository.findByEmail(email);
     if (user) {
-      const rawToken = import_crypto9.default.randomBytes(32).toString("hex");
+      const rawToken = crypto9.randomBytes(32).toString("hex");
       const nowIso = (/* @__PURE__ */ new Date()).toISOString();
       const expiresAtIso = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
       await passwordResetRepository.create({
-        id: `prt-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+        id: `prt-${crypto9.randomUUID().slice(0, 8)}`,
         userId: user.id,
         email: user.email.toLowerCase(),
         tokenHash: hashResetToken(rawToken),
@@ -10163,7 +11259,7 @@ var authService = {
         settings
       );
       await notificationRepository.record({
-        id: `ntf-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+        id: `ntf-${crypto9.randomUUID().slice(0, 8)}`,
         channel: "Email",
         category: "Password Reset",
         recipient: resetRes.recipient,
@@ -10286,7 +11382,7 @@ var authService = {
     let target = superAdmin;
     if (!target) {
       target = await adminUserRepository.create({
-        id: `adm-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+        id: `adm-${crypto9.randomUUID().slice(0, 8)}`,
         name: payload.name?.trim() || "Brelvano Super Admin",
         email,
         role: "Super Admin",
@@ -10306,7 +11402,7 @@ var authService = {
     await Promise.all([
       systemMetaRepository.setAdminClaimed(true),
       loginHistoryRepository.record({
-        id: `lh-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+        id: `lh-${crypto9.randomUUID().slice(0, 8)}`,
         email,
         role: target.role,
         success: true,
@@ -10314,7 +11410,7 @@ var authService = {
         userAgent: userAgent.slice(0, 120)
       }),
       auditLogRepository.record({
-        id: `log-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+        id: `log-${crypto9.randomUUID().slice(0, 8)}`,
         adminEmail: email,
         adminRole: target.role,
         action: "ADMIN_CLAIMED",
@@ -10358,7 +11454,7 @@ var authService = {
             admin = existingSuper;
           } else {
             admin = await adminUserRepository.create({
-              id: `adm-env-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+              id: `adm-env-${crypto9.randomUUID().slice(0, 8)}`,
               name: "Brelvano Super Admin",
               email: envEmail,
               role: "Super Admin",
@@ -10384,7 +11480,7 @@ var authService = {
       }
     }
     await loginHistoryRepository.record({
-      id: `lh-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+      id: `lh-${crypto9.randomUUID().slice(0, 8)}`,
       email,
       role: admin?.role || "Unknown",
       success: valid,
@@ -10413,7 +11509,7 @@ var authService = {
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const member = await adminUserRepository.create({
-      id: `adm-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+      id: `adm-${crypto9.randomUUID().slice(0, 8)}`,
       name: payload.name.trim(),
       email,
       role: payload.role,
@@ -10422,7 +11518,7 @@ var authService = {
       createdAt: now
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto9.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto9.randomUUID().slice(0, 8)}`,
       adminEmail: actor.email,
       adminRole: actor.role,
       action: "ADMIN_USER_CREATED",
@@ -10434,21 +11530,507 @@ var authService = {
 };
 
 // server/services/catalogService.ts
-var import_crypto10 = __toESM(require("crypto"), 1);
+import crypto11 from "crypto";
+
+// server/services/comboService.ts
+import crypto10 from "crypto";
+
+// src/shared/erp.ts
+function computeComboPricing(regularPrice, discountedPrice) {
+  if (!Number.isFinite(regularPrice) || regularPrice <= 0) {
+    return { discountPercentage: 0, savings: 0 };
+  }
+  const safeRegular = Math.max(0, Math.round(regularPrice));
+  const safeDiscounted = Math.max(0, Math.min(safeRegular, Math.round(discountedPrice)));
+  const savings = Math.max(0, safeRegular - safeDiscounted);
+  const discountPercentage = safeRegular > 0 && savings > 0 ? Math.round(savings / safeRegular * 100) : 0;
+  return { discountPercentage, savings };
+}
+function computeComboRegularValue(combo, products) {
+  const productMap = new Map(products.map((p) => [p.id, p]));
+  let total = 0;
+  for (const item of combo.items) {
+    const product = productMap.get(item.productId);
+    const variant = product?.variants.find((v) => v.id === item.variantId);
+    if (!product || !variant) continue;
+    const unit = Math.max(0, product.discountedPrice + variant.priceAdjustment);
+    total += unit * Math.max(1, item.quantity);
+  }
+  return total;
+}
+function computeComboAvailableQuantity(combo, products, options = {}) {
+  if (!combo.active) return 0;
+  if (!options.ignoreSchedule && !isWithinScheduleWindow(combo.startsAt, combo.endsAt, options.nowMs)) {
+    return 0;
+  }
+  if (!combo.items || combo.items.length === 0) return 0;
+  const productMap = new Map(products.map((p) => [p.id, p]));
+  const requiredPerVariant = /* @__PURE__ */ new Map();
+  for (const item of combo.items) {
+    if (!Number.isInteger(item.quantity) || item.quantity <= 0) return 0;
+    const key = `${item.productId}::${item.variantId}`;
+    const prev = requiredPerVariant.get(key);
+    if (prev) prev.quantity += item.quantity;
+    else requiredPerVariant.set(key, { productId: item.productId, variantId: item.variantId, quantity: item.quantity });
+  }
+  let minCombos = Number.POSITIVE_INFINITY;
+  for (const req of requiredPerVariant.values()) {
+    const product = productMap.get(req.productId);
+    if (!product || (product.status || "Active") !== "Active") return 0;
+    const variant = product.variants.find((v) => v.id === req.variantId);
+    if (!variant || !variant.available || variant.stock <= 0) return 0;
+    const possible = Math.floor(variant.stock / req.quantity);
+    if (possible <= 0) return 0;
+    if (possible < minCombos) minCombos = possible;
+  }
+  return Number.isFinite(minCombos) ? Math.max(0, minCombos) : 0;
+}
+function enrichComboWithLiveStock(combo, products, nowMs = Date.now()) {
+  const pricing = computeComboPricing(combo.regularPrice, combo.discountedPrice);
+  const productMap = new Map(products.map((p) => [p.id, p]));
+  return {
+    ...combo,
+    discountPercentage: pricing.discountPercentage,
+    availableQuantity: computeComboAvailableQuantity(combo, products, { nowMs }),
+    items: combo.items.map((item) => {
+      const prod = productMap.get(item.productId);
+      const variant = prod?.variants.find((v) => v.id === item.variantId);
+      return {
+        ...item,
+        productName: prod?.name || item.productName || "Product",
+        variantLabel: variant ? `${variant.color} / ${variant.size}` : item.variantLabel || "",
+        sku: variant?.sku || item.sku || ""
+      };
+    })
+  };
+}
+function computeInventoryOverviewRows(params) {
+  const threshold = params.lowStockThreshold ?? 5;
+  const txByVariant = /* @__PURE__ */ new Map();
+  for (const tx of params.transactions) {
+    const list = txByVariant.get(tx.variantId) || [];
+    list.push(tx);
+    txByVariant.set(tx.variantId, list);
+  }
+  const reservedStatuses = /* @__PURE__ */ new Set([
+    "New",
+    "Pending",
+    "Confirmed",
+    "Processing",
+    "Packed"
+  ]);
+  const reservedByVariant = /* @__PURE__ */ new Map();
+  for (const ord of params.orders || []) {
+    if (!reservedStatuses.has(ord.status)) continue;
+    for (const item of ord.items) {
+      reservedByVariant.set(
+        item.variantId,
+        (reservedByVariant.get(item.variantId) || 0) + item.quantity
+      );
+    }
+  }
+  const lotsByVariant = /* @__PURE__ */ new Map();
+  for (const lot of params.purchaseLots || []) {
+    const list = lotsByVariant.get(lot.variantId) || [];
+    list.push(lot);
+    lotsByVariant.set(lot.variantId, list);
+  }
+  const rows = [];
+  for (const product of params.products) {
+    for (const variant of product.variants) {
+      const txs = txByVariant.get(variant.id) || [];
+      let totalPurchased = 0;
+      let totalSold = 0;
+      let returnedToStock = 0;
+      let damagedStock = 0;
+      let supplierReturnedStock = 0;
+      let latestCost = 0;
+      let latestCostAt = "";
+      for (const tx of txs) {
+        const txType = tx.transactionType;
+        if (txType === "Purchase Received") {
+          totalPurchased += tx.quantityAdded ?? Math.max(0, tx.delta);
+          if (typeof tx.unitCost === "number" && tx.unitCost >= 0 && tx.createdAt >= latestCostAt) {
+            latestCost = tx.unitCost;
+            latestCostAt = tx.createdAt;
+          }
+        } else if (txType === "Customer Sale" || txType === "Combo Sale") {
+          totalSold += tx.quantityDeducted ?? Math.max(0, -tx.delta);
+        } else if (txType === "Customer Return" || txType === "Order Cancellation") {
+          returnedToStock += tx.quantityAdded ?? Math.max(0, tx.delta);
+        } else if (txType === "Damaged Stock") {
+          damagedStock += tx.quantityDeducted ?? Math.max(0, -tx.delta);
+        } else if (txType === "Supplier Return") {
+          supplierReturnedStock += tx.quantityDeducted ?? Math.max(0, -tx.delta);
+        } else {
+          const reasonLower = (tx.reason || "").toLowerCase();
+          if (reasonLower.startsWith("order brv-") && tx.delta < 0) {
+            totalSold += Math.abs(tx.delta);
+          } else if (reasonLower.startsWith("restocked") && tx.delta > 0) {
+            returnedToStock += tx.delta;
+          } else if (reasonLower.startsWith("reopened") && tx.delta < 0) {
+            totalSold += Math.abs(tx.delta);
+          } else if (reasonLower.includes("purchase") && tx.delta > 0) {
+            totalPurchased += tx.delta;
+          }
+        }
+      }
+      const lots = lotsByVariant.get(variant.id) || [];
+      const activeLots = lots.filter((l) => l.remainingQuantity > 0);
+      let purchaseCost = latestCost;
+      let stockValue = variant.stock * purchaseCost;
+      if (activeLots.length > 0) {
+        const totalLotQty = activeLots.reduce((s, l) => s + l.remainingQuantity, 0);
+        const totalLotVal = activeLots.reduce((s, l) => s + l.remainingQuantity * l.unitCost, 0);
+        if (totalLotQty > 0) {
+          purchaseCost = Math.round(totalLotVal / totalLotQty * 100) / 100;
+          const unlottedQty = Math.max(0, variant.stock - totalLotQty);
+          stockValue = Math.round(totalLotVal + unlottedQty * purchaseCost);
+        }
+      }
+      const sellingPrice = Math.max(0, product.discountedPrice + variant.priceAdjustment);
+      const currentAvailableStock = variant.stock;
+      rows.push({
+        productId: product.id,
+        productName: product.name,
+        productSlug: product.slug,
+        variantId: variant.id,
+        sku: variant.sku,
+        color: variant.color,
+        colorHex: variant.colorHex,
+        size: variant.size,
+        totalPurchased,
+        totalSold,
+        returnedToStock,
+        reservedStock: reservedByVariant.get(variant.id) || 0,
+        damagedStock,
+        supplierReturnedStock,
+        currentAvailableStock,
+        purchaseCost,
+        sellingPrice,
+        stockValue,
+        potentialRevenue: currentAvailableStock * sellingPrice,
+        status: currentAvailableStock === 0 ? "Out of Stock" : currentAvailableStock <= threshold ? "Low Stock" : "In Stock"
+      });
+    }
+  }
+  return rows;
+}
+function computeWholesalerFinancials(purchases, payments) {
+  const nonCancelled = purchases.filter((p) => p.status !== "Cancelled");
+  const receivedOrActive = nonCancelled.filter((p) => p.status !== "Draft");
+  const totalPurchaseAmount = receivedOrActive.reduce((s, p) => s + p.totalCost, 0);
+  const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
+  const outstandingDue = Math.max(0, totalPurchaseAmount - totalPaid);
+  const totalUnitsPurchased = receivedOrActive.reduce(
+    (s, p) => s + p.items.reduce((is, item) => is + item.orderedQuantity, 0),
+    0
+  );
+  const totalUnitsReceived = receivedOrActive.reduce(
+    (s, p) => s + p.items.reduce((is, item) => is + item.receivedQuantity, 0),
+    0
+  );
+  return {
+    totalPurchaseAmount,
+    totalPaid,
+    outstandingDue,
+    totalTransactions: receivedOrActive.length,
+    totalUnitsPurchased,
+    totalUnitsReceived
+  };
+}
+function computeWholesalerProductHistory(params) {
+  const productMap = new Map(params.products.map((p) => [p.id, p]));
+  const map = /* @__PURE__ */ new Map();
+  const supplierPurchases = params.purchases.filter((p) => p.wholesalerId === params.wholesalerId && p.status !== "Cancelled").sort((a, b) => b.purchaseDate.localeCompare(a.purchaseDate));
+  for (const po of supplierPurchases) {
+    for (const item of po.items) {
+      const key = `${item.productId}::${item.variantId}`;
+      const prod = productMap.get(item.productId);
+      const variant = prod?.variants.find((v) => v.id === item.variantId);
+      const existing = map.get(key) || {
+        productId: item.productId,
+        productName: prod?.name || item.productName,
+        variantId: item.variantId,
+        sku: variant?.sku || item.sku,
+        color: variant?.color || item.color,
+        size: variant?.size || item.size,
+        totalPurchased: 0,
+        totalReceived: 0,
+        totalSoldAttributed: 0,
+        currentStock: variant?.stock ?? 0,
+        lastPurchaseDate: po.purchaseDate,
+        lastUnitCost: item.unitCost,
+        priceHistory: []
+      };
+      existing.totalPurchased += item.orderedQuantity;
+      existing.totalReceived += item.receivedQuantity;
+      if (po.purchaseDate > existing.lastPurchaseDate) {
+        existing.lastPurchaseDate = po.purchaseDate;
+        existing.lastUnitCost = item.unitCost;
+      }
+      existing.priceHistory.push({
+        purchaseId: po.id,
+        purchaseNumber: po.purchaseNumber,
+        purchaseDate: po.purchaseDate,
+        unitCost: item.unitCost,
+        quantity: item.orderedQuantity
+      });
+      map.set(key, existing);
+    }
+  }
+  for (const lot of params.lots) {
+    if (lot.wholesalerId !== params.wholesalerId) continue;
+    const key = `${lot.productId}::${lot.variantId}`;
+    const row = map.get(key);
+    if (row) {
+      row.totalSoldAttributed += lot.soldQuantity;
+    }
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => b.lastPurchaseDate.localeCompare(a.lastPurchaseDate)
+  );
+}
+function normalizeDialDigits(raw) {
+  const trimmed = String(raw || "").trim();
+  if (!trimmed) return "";
+  const hasPlus = trimmed.startsWith("+");
+  const digits = trimmed.replace(/\D/g, "");
+  if (digits.length < 6) return "";
+  return hasPlus ? `+${digits}` : digits;
+}
+function buildWhatsappUrl(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (digits.length < 6) return "";
+  return `https://wa.me/${digits}`;
+}
+function isValidPhoneNumber(raw) {
+  const clean = String(raw || "").trim();
+  if (!clean) return false;
+  const digits = clean.replace(/\D/g, "");
+  return digits.length >= 6 && digits.length <= 16 && /^[+\d\s\-()]+$/.test(clean);
+}
+function isValidOptionalEmail(raw) {
+  const clean = String(raw || "").trim();
+  if (!clean) return true;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean);
+}
+function normalizeFacebookUrl(raw) {
+  const clean = String(raw || "").trim();
+  if (!clean) return "";
+  try {
+    const withProto = /^https?:\/\//i.test(clean) ? clean : `https://${clean}`;
+    const parsed = new URL(withProto);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+function buildWholesalerSummaryPreview(w) {
+  return {
+    telUrl: normalizeDialDigits(w.phone) ? `tel:${normalizeDialDigits(w.phone)}` : "",
+    whatsappUrl: buildWhatsappUrl(w.whatsappNumber),
+    facebookUrl: normalizeFacebookUrl(w.facebookUrl),
+    mailtoUrl: w.email?.trim() ? `mailto:${w.email.trim()}` : ""
+  };
+}
+
+// server/services/comboService.ts
+async function resolveComboItems(rawItems, productsById) {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    throw new HttpError(400, "A combo must contain at least one product item.");
+  }
+  const merged = /* @__PURE__ */ new Map();
+  for (const item of rawItems) {
+    const qty = Math.floor(Number(item.quantity || 0));
+    if (!item.productId || !item.variantId || !Number.isFinite(qty) || qty < 1) {
+      throw new HttpError(400, "Every combo item requires a valid product, variant, and positive quantity.");
+    }
+    const key = `${item.productId}::${item.variantId}`;
+    const prev = merged.get(key);
+    if (prev) prev.quantity += qty;
+    else merged.set(key, { productId: item.productId, variantId: item.variantId, quantity: qty });
+  }
+  const resolved = [];
+  let firstImage = "";
+  for (const entry of merged.values()) {
+    const prod = productsById.get(entry.productId);
+    if (!prod) {
+      throw new HttpError(400, `Product "${entry.productId}" does not exist.`);
+    }
+    const variant = prod.variants.find((v) => v.id === entry.variantId);
+    if (!variant) {
+      throw new HttpError(400, `Variant "${entry.variantId}" was not found on ${prod.name}.`);
+    }
+    if (!firstImage) firstImage = variant.image || prod.images[0] || "";
+    resolved.push({
+      productId: prod.id,
+      variantId: variant.id,
+      quantity: entry.quantity,
+      productName: prod.name,
+      variantLabel: `${variant.color} / ${variant.size}`,
+      sku: variant.sku
+    });
+  }
+  return { items: resolved, firstImage };
+}
+var comboService = {
+  async listAdminCombos() {
+    const [combos, products] = await Promise.all([
+      comboRepository.findAll(),
+      productRepository.findAll()
+    ]);
+    return {
+      combos: combos.map((combo) => enrichComboWithLiveStock(combo, products))
+    };
+  },
+  async listStorefrontCombos(featuredOnly = false) {
+    const [combos, products] = await Promise.all([
+      comboRepository.findAll({ activeOnly: true }),
+      productRepository.findAll({ activeOnly: true })
+    ]);
+    const nowMs = Date.now();
+    const enriched = combos.filter(
+      (c) => isWithinScheduleWindow(c.startsAt, c.endsAt, nowMs) && (!featuredOnly || c.featured)
+    ).map((combo) => enrichComboWithLiveStock(combo, products));
+    return { combos: enriched };
+  },
+  async getComboBySlugOrId(slugOrId) {
+    const [combo, products] = await Promise.all([
+      comboRepository.findBySlugOrId(slugOrId),
+      productRepository.findAll({ activeOnly: true })
+    ]);
+    if (!combo) throw new HttpError(404, "Combo offer not found.");
+    return { combo: enrichComboWithLiveStock(combo, products) };
+  },
+  async createCombo(payload, admin) {
+    const products = await productRepository.findAll();
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const { items, firstImage } = await resolveComboItems(payload.items, byId);
+    const regularPrice = computeComboRegularValue({ items }, products);
+    const pricing = computeComboPricing(regularPrice, payload.discountedPrice);
+    const safeDiscounted = Math.max(0, Math.min(regularPrice, Math.round(payload.discountedPrice)));
+    const startsAt = payload.startsAt ? parseSafeIsoDate(payload.startsAt, "") || null : null;
+    const endsAt = payload.endsAt ? parseSafeIsoDate(payload.endsAt, "") || null : null;
+    if (payload.startsAt && !startsAt) throw new HttpError(400, "Invalid combo start date.");
+    if (payload.endsAt && !endsAt) throw new HttpError(400, "Invalid combo end date.");
+    if (startsAt && endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+      throw new HttpError(400, "Combo end date must be after start date.");
+    }
+    const baseSlug = (payload.slug ? slugifyText(payload.slug) : slugifyText(payload.name)) || `combo-${crypto10.randomBytes(2).toString("hex")}`;
+    const slugTaken = await comboRepository.existsBySlug(baseSlug);
+    const slug = slugTaken ? `${baseSlug}-${crypto10.randomBytes(2).toString("hex")}` : baseSlug;
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const created = await comboRepository.create({
+      id: `cmb-${crypto10.randomUUID().slice(0, 8)}`,
+      name: payload.name.trim(),
+      slug,
+      description: String(payload.description || "").trim(),
+      image: sanitizeImageUrl(String(payload.image || firstImage || "")),
+      items,
+      regularPrice,
+      discountedPrice: safeDiscounted,
+      discountPercentage: pricing.discountPercentage,
+      active: payload.active !== false,
+      featured: Boolean(payload.featured),
+      startsAt,
+      endsAt,
+      createdAt: now,
+      updatedAt: now
+    });
+    await auditLogRepository.record({
+      id: `log-${crypto10.randomUUID().slice(0, 8)}`,
+      adminEmail: admin.email,
+      adminRole: admin.role,
+      action: "COMBO_CREATED",
+      target: `${created.name} (\u09F3${created.discountedPrice})`,
+      timestamp: now
+    });
+    return {
+      combo: enrichComboWithLiveStock(created, products),
+      availableQuantity: computeComboAvailableQuantity(created, products)
+    };
+  },
+  async updateCombo(id, payload, admin) {
+    const existing = await comboRepository.findById(id);
+    if (!existing) throw new HttpError(404, "Combo offer not found.");
+    const products = await productRepository.findAll();
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const { items, firstImage } = await resolveComboItems(payload.items, byId);
+    const regularPrice = computeComboRegularValue({ items }, products);
+    const pricing = computeComboPricing(regularPrice, payload.discountedPrice);
+    const safeDiscounted = Math.max(0, Math.min(regularPrice, Math.round(payload.discountedPrice)));
+    const startsAt = payload.startsAt !== void 0 ? payload.startsAt ? parseSafeIsoDate(payload.startsAt, "") || null : null : existing.startsAt || null;
+    const endsAt = payload.endsAt !== void 0 ? payload.endsAt ? parseSafeIsoDate(payload.endsAt, "") || null : null : existing.endsAt || null;
+    if (payload.startsAt && !startsAt) throw new HttpError(400, "Invalid combo start date.");
+    if (payload.endsAt && !endsAt) throw new HttpError(400, "Invalid combo end date.");
+    if (startsAt && endsAt && new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+      throw new HttpError(400, "Combo end date must be after start date.");
+    }
+    const requestedSlug = payload.slug ? slugifyText(payload.slug) : existing.slug;
+    const slugTaken = await comboRepository.existsBySlug(requestedSlug, existing.id);
+    const slug = slugTaken ? `${requestedSlug}-${crypto10.randomBytes(2).toString("hex")}` : requestedSlug;
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const updated = await comboRepository.updateById(id, {
+      name: payload.name.trim(),
+      slug,
+      description: String(payload.description ?? existing.description).trim(),
+      image: payload.image !== void 0 ? sanitizeImageUrl(payload.image) || firstImage || "" : existing.image,
+      items,
+      regularPrice,
+      discountedPrice: safeDiscounted,
+      discountPercentage: pricing.discountPercentage,
+      active: typeof payload.active === "boolean" ? payload.active : existing.active,
+      featured: typeof payload.featured === "boolean" ? payload.featured : existing.featured,
+      startsAt,
+      endsAt,
+      updatedAt: now
+    });
+    await auditLogRepository.record({
+      id: `log-${crypto10.randomUUID().slice(0, 8)}`,
+      adminEmail: admin.email,
+      adminRole: admin.role,
+      action: "COMBO_UPDATED",
+      target: `${updated.name} (\u09F3${updated.discountedPrice})`,
+      timestamp: now
+    });
+    return {
+      combo: enrichComboWithLiveStock(updated, products)
+    };
+  },
+  async deleteCombo(id, admin) {
+    const removed = await comboRepository.deleteById(id);
+    if (!removed) throw new HttpError(404, "Combo offer not found.");
+    await auditLogRepository.record({
+      id: `log-${crypto10.randomUUID().slice(0, 8)}`,
+      adminEmail: admin.email,
+      adminRole: admin.role,
+      action: "COMBO_DELETED",
+      target: removed.name,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return { ok: true };
+  }
+};
+
+// server/services/catalogService.ts
 var catalogService = {
   async getStorefrontBootstrap() {
-    const [categories, products, reviews, campaigns, settings, popups] = await Promise.all([
+    const [categories, products, reviews, campaigns, settings, popups, comboRes] = await Promise.all([
       categoryRepository.findAll({ activeOnly: true }),
       productRepository.findAll({ activeOnly: true }),
       reviewRepository.findAll({ status: "Approved" }),
       campaignRepository.findAll({ activeOnly: true }),
       storeSettingsRepository.get(),
-      popupRepository.findAll()
+      popupRepository.findAll(),
+      comboService.listStorefrontCombos(false)
     ]);
     const popupGlobalEnabled = settings.popupGlobalEnabled !== false;
     return {
       categories,
       products,
+      combos: comboRes.combos,
       reviews,
       campaigns,
       settings,
@@ -10573,7 +12155,7 @@ var catalogService = {
         );
       }
       const review = await reviewRepository.create({
-        id: `rev-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+        id: `rev-${crypto11.randomUUID().slice(0, 8)}`,
         productId: product.id,
         userId: customerSession?.subjectId || matchedDeliveredOrder.userId || null,
         orderNumber: orderKey,
@@ -10610,7 +12192,7 @@ var catalogService = {
       ratingAverage: stats.ratingAverage
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto11.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "REVIEW_MODERATED",
@@ -10636,11 +12218,11 @@ var catalogService = {
   },
   async createProduct(d, admin) {
     const now = (/* @__PURE__ */ new Date()).toISOString();
-    const baseSlug = d.slug || slugifyText(d.name) || `product-${import_crypto10.default.randomBytes(2).toString("hex")}`;
+    const baseSlug = d.slug || slugifyText(d.name) || `product-${crypto11.randomBytes(2).toString("hex")}`;
     const slugExists = await productRepository.existsBySlug(baseSlug);
-    const slug = slugExists ? `${baseSlug}-${import_crypto10.default.randomBytes(2).toString("hex")}` : baseSlug;
+    const slug = slugExists ? `${baseSlug}-${crypto11.randomBytes(2).toString("hex")}` : baseSlug;
     const product = await productRepository.create({
-      id: `prod-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `prod-${crypto11.randomUUID().slice(0, 8)}`,
       name: d.name.trim(),
       slug,
       sku: d.sku.trim(),
@@ -10653,7 +12235,7 @@ var catalogService = {
       images: d.images.map(sanitizeImageUrl).filter(Boolean),
       variants: d.variants.map((v) => ({
         ...v,
-        id: v.id || `var-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+        id: v.id || `var-${crypto11.randomUUID().slice(0, 8)}`,
         image: v.image ? sanitizeImageUrl(v.image) : void 0,
         available: v.stock > 0 && v.available
       })),
@@ -10671,7 +12253,7 @@ var catalogService = {
       updatedAt: now
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto11.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "PRODUCT_CREATED",
@@ -10685,7 +12267,7 @@ var catalogService = {
     if (!existing) throw new HttpError(404, "Product not found.");
     const requestedSlug = (d.slug || existing.slug).trim();
     const slugTaken = await productRepository.existsBySlug(requestedSlug, existing.id);
-    const nextSlug = slugTaken ? `${requestedSlug}-${import_crypto10.default.randomBytes(2).toString("hex")}` : requestedSlug;
+    const nextSlug = slugTaken ? `${requestedSlug}-${crypto11.randomBytes(2).toString("hex")}` : requestedSlug;
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const updated = await productRepository.updateById(id, {
       name: d.name.trim(),
@@ -10700,7 +12282,7 @@ var catalogService = {
       images: d.images.map(sanitizeImageUrl).filter(Boolean),
       variants: d.variants.map((v) => ({
         ...v,
-        id: v.id || `var-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+        id: v.id || `var-${crypto11.randomUUID().slice(0, 8)}`,
         image: v.image ? sanitizeImageUrl(v.image) : void 0,
         available: v.stock > 0 && v.available
       })),
@@ -10715,7 +12297,7 @@ var catalogService = {
       updatedAt: now
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto11.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "PRODUCT_UPDATED",
@@ -10728,7 +12310,7 @@ var catalogService = {
     const removed = await productRepository.deleteById(id);
     if (!removed) throw new HttpError(404, "Product not found.");
     await auditLogRepository.record({
-      id: `log-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto11.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "PRODUCT_DELETED",
@@ -10740,12 +12322,12 @@ var catalogService = {
   async createCategory(body, admin) {
     const name = String(body.name || "").trim().slice(0, 80);
     if (name.length < 2) throw new HttpError(400, "Category name required.");
-    const rawSlug = slugifyText(String(body.slug || name)).slice(0, 80) || `category-${import_crypto10.default.randomBytes(2).toString("hex")}`;
+    const rawSlug = slugifyText(String(body.slug || name)).slice(0, 80) || `category-${crypto11.randomBytes(2).toString("hex")}`;
     const exists = await categoryRepository.existsBySlug(rawSlug);
-    const slug = exists ? `${rawSlug}-${import_crypto10.default.randomBytes(2).toString("hex")}` : rawSlug;
+    const slug = exists ? `${rawSlug}-${crypto11.randomBytes(2).toString("hex")}` : rawSlug;
     const count = await categoryRepository.count();
     const cat = {
-      id: `cat-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `cat-${crypto11.randomUUID().slice(0, 8)}`,
       name,
       slug,
       description: String(body.description || "").trim().slice(0, 400),
@@ -10763,7 +12345,7 @@ var catalogService = {
     };
     const created = await categoryRepository.create(cat);
     await auditLogRepository.record({
-      id: `log-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto11.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "CATEGORY_CREATED",
@@ -10794,7 +12376,7 @@ var catalogService = {
     if (typeof body.bannerImage === "string") patch.bannerImage = sanitizeImageUrl(body.bannerImage);
     const updated = await categoryRepository.updateById(id, patch);
     await auditLogRepository.record({
-      id: `log-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto11.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "CATEGORY_UPDATED",
@@ -10818,7 +12400,7 @@ var catalogService = {
     const removed = await categoryRepository.deleteById(id);
     if (!removed) throw new HttpError(404, "Category not found.");
     await auditLogRepository.record({
-      id: `log-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto11.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "CATEGORY_DELETED",
@@ -10864,7 +12446,7 @@ var catalogService = {
     }
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const adjustment = await inventoryTransactionRepository.record({
-      id: `inv-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `inv-${crypto11.randomUUID().slice(0, 8)}`,
       productId: result.product.id,
       productName: result.product.name,
       variantId: result.variant.id,
@@ -10879,7 +12461,7 @@ var catalogService = {
       createdAt: now
     });
     await auditLogRepository.record({
-      id: `log-${import_crypto10.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto11.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "INVENTORY_ADJUSTED",
@@ -10980,10 +12562,10 @@ var catalogService = {
 };
 
 // server/services/orderService.ts
-var import_crypto11 = __toESM(require("crypto"), 1);
+import crypto12 from "crypto";
 async function recordEmailNotification(category, result) {
   await notificationRepository.record({
-    id: `ntf-${import_crypto11.default.randomUUID().slice(0, 8)}`,
+    id: `ntf-${crypto12.randomUUID().slice(0, 8)}`,
     channel: "Email",
     category,
     recipient: result.recipient,
@@ -11013,14 +12595,13 @@ function isTokenValidForOrder(order, rawToken) {
 }
 var orderService = {
   /**
-   * Creates an order with full transactional consistency, atomic stock deduction,
-   * duplicate prevention via idempotencyKey, and compensating rollback on failure.
-   *
-   * Optional `hooks.beforeOrderPersist` is available for deterministic rollback testing.
+   * Creates an order (supporting individual variants and/or Combo bundles) with full
+   * transactional consistency, FIFO supplier lot attribution, duplicate prevention via
+   * idempotencyKey, and compensating rollback on failure.
    */
   async createOrder(input, options) {
     const emailKey = input.shippingAddress.email.trim().toLowerCase();
-    const lockKey = input.idempotencyKey ? `order-idem:${emailKey}:${input.idempotencyKey}` : `order-create:${import_crypto11.default.randomUUID()}`;
+    const lockKey = input.idempotencyKey ? `order-idem:${emailKey}:${input.idempotencyKey}` : `order-create:${crypto12.randomUUID()}`;
     return withConcurrencyLock(lockKey, async () => {
       const settings = await storeSettingsRepository.get();
       if (!settings.enabledPayments[input.paymentMethod]) {
@@ -11043,17 +12624,30 @@ var orderService = {
         }
       }
       const mergedItems = /* @__PURE__ */ new Map();
-      for (const reqItem of input.items) {
+      for (const reqItem of input.items || []) {
         const key = `${reqItem.productId}::${reqItem.variantId}`;
         const prev = mergedItems.get(key);
         if (prev) prev.quantity += reqItem.quantity;
         else mergedItems.set(key, { ...reqItem });
       }
       const lineItems = Array.from(mergedItems.values());
+      const mergedCombos = /* @__PURE__ */ new Map();
+      for (const reqCombo of input.comboItems || []) {
+        const prev = mergedCombos.get(reqCombo.comboId);
+        if (prev) prev.quantity += reqCombo.quantity;
+        else mergedCombos.set(reqCombo.comboId, { ...reqCombo });
+      }
+      const comboLines = Array.from(mergedCombos.values());
+      if (lineItems.length === 0 && comboLines.length === 0) {
+        throw new HttpError(400, "At least one product or combo item is required to place an order.");
+      }
       let previewSubtotal = 0;
       const productCategoryMap = /* @__PURE__ */ new Map();
+      const allProducts = await productRepository.findAll({ activeOnly: true });
+      const productsById = new Map(allProducts.map((p) => [p.id, p]));
+      const demandByVariant = /* @__PURE__ */ new Map();
       for (const line of lineItems) {
-        const product = await productRepository.findById(line.productId);
+        const product = productsById.get(line.productId) || await productRepository.findById(line.productId);
         if (!product || (product.status || "Active") !== "Active") {
           throw new HttpError(400, "One of the selected products is no longer available.");
         }
@@ -11064,9 +12658,41 @@ var orderService = {
             `Insufficient stock for ${product.name} (${variant ? `${variant.color} / ${variant.size}` : "variant"}).`
           );
         }
+        demandByVariant.set(variant.id, (demandByVariant.get(variant.id) || 0) + line.quantity);
         const unitPrice = Math.max(0, product.discountedPrice + variant.priceAdjustment);
         previewSubtotal += unitPrice * line.quantity;
         productCategoryMap.set(product.id, product.categoryId);
+      }
+      const preloadedCombos = [];
+      const nowMs = Date.now();
+      for (const cLine of comboLines) {
+        const combo = await comboRepository.findById(cLine.comboId);
+        if (!combo || !combo.active || !isWithinScheduleWindow(combo.startsAt, combo.endsAt, nowMs)) {
+          throw new HttpError(400, "One of the selected combo bundles is currently unavailable.");
+        }
+        const maxComboQty = computeComboAvailableQuantity(combo, allProducts, { nowMs });
+        if (maxComboQty < cLine.quantity) {
+          throw new HttpError(
+            400,
+            maxComboQty === 0 ? `Combo bundle "${combo.name}" is currently out of stock.` : `Only ${maxComboQty} unit(s) available for combo "${combo.name}".`
+          );
+        }
+        for (const comp of combo.items) {
+          const need = comp.quantity * cLine.quantity;
+          const totalVariantNeed = (demandByVariant.get(comp.variantId) || 0) + need;
+          const prod = productsById.get(comp.productId);
+          const variant = prod?.variants.find((v) => v.id === comp.variantId);
+          if (!prod || !variant || !variant.available || variant.stock < totalVariantNeed) {
+            throw new HttpError(
+              400,
+              `Combined cart quantity exceeds available stock for ${prod?.name || "combo component"}.`
+            );
+          }
+          demandByVariant.set(comp.variantId, totalVariantNeed);
+          productCategoryMap.set(prod.id, prod.categoryId);
+        }
+        previewSubtotal += combo.discountedPrice * cLine.quantity;
+        preloadedCombos.push({ combo, quantity: cLine.quantity });
       }
       let discountAmount = 0;
       let appliedCode = null;
@@ -11080,25 +12706,32 @@ var orderService = {
             options.customerUserId
           );
         }
-        const couponRes = applyCouponDiscount(previewSubtotal, coupon || void 0, (/* @__PURE__ */ new Date()).toISOString(), customerCouponUsage);
+        const couponRes = applyCouponDiscount(
+          previewSubtotal,
+          coupon || void 0,
+          (/* @__PURE__ */ new Date()).toISOString(),
+          customerCouponUsage
+        );
         if (!couponRes.valid) {
           throw new HttpError(400, couponRes.reason || "Invalid coupon code.");
         }
         discountAmount = couponRes.discount;
         appliedCode = coupon.code;
       }
-      const rawDeliveryConfirmToken = import_crypto11.default.randomBytes(32).toString("hex");
+      const rawDeliveryConfirmToken = crypto12.randomBytes(32).toString("hex");
       const deliveryConfirmTokenHash = hashSessionToken(rawDeliveryConfirmToken);
       const deliveryConfirmTokenExpiresAt = new Date(
         Date.now() + 30 * 24 * 60 * 60 * 1e3
       ).toISOString();
       const now = (/* @__PURE__ */ new Date()).toISOString();
-      const orderNumber = `BRV-${Date.now().toString().slice(-4)}${import_crypto11.default.randomBytes(2).toString("hex").toUpperCase()}`;
+      const orderId = `ord-${crypto12.randomUUID().slice(0, 8)}`;
+      const orderNumber = `BRV-${Date.now().toString().slice(-4)}${crypto12.randomBytes(2).toString("hex").toUpperCase()}`;
       const lowStockAlerts = [];
       let usedNativeTransaction = false;
       const createdOrder = await mongoLifecycle.runTransaction(async (tx) => {
         usedNativeTransaction = tx.usedNativeTransaction;
         const resolvedItems = [];
+        const comboDetails = [];
         let authoritativeSubtotal = 0;
         for (const line of lineItems) {
           const deducted = await productRepository.atomicDeductVariantStock(
@@ -11121,6 +12754,16 @@ var orderService = {
               line.quantity
             );
           });
+          const fifoAllocs = await purchaseLotRepository.allocateFifoForSale(
+            deducted.variant.id,
+            line.quantity,
+            tx.session
+          );
+          if (fifoAllocs.length > 0) {
+            tx.registerRollback(async () => {
+              await purchaseLotRepository.releaseFifoAllocations(fifoAllocs);
+            });
+          }
           const unitPrice = Math.max(
             0,
             deducted.product.discountedPrice + deducted.variant.priceAdjustment
@@ -11138,9 +12781,10 @@ var orderService = {
             image: deducted.variant.image || deducted.product.images[0] || "",
             quantity: line.quantity,
             unitPrice,
-            lineTotal
+            lineTotal,
+            itemType: "product"
           });
-          const invTxId = `inv-${import_crypto11.default.randomUUID().slice(0, 8)}`;
+          const invTxId = `inv-${crypto12.randomUUID().slice(0, 8)}`;
           await inventoryTransactionRepository.record(
             {
               id: invTxId,
@@ -11150,9 +12794,13 @@ var orderService = {
               sku: deducted.variant.sku,
               color: deducted.variant.color,
               size: deducted.variant.size,
+              transactionType: "Customer Sale",
+              quantityAdded: 0,
+              quantityDeducted: line.quantity,
               delta: -line.quantity,
               previousStock: deducted.previousStock,
               newStock: deducted.newStock,
+              relatedOrderId: orderId,
               reason: `Order ${orderNumber}`,
               actor: "Checkout",
               createdAt: now
@@ -11171,6 +12819,136 @@ var orderService = {
               remainingStock: deducted.newStock
             });
           }
+        }
+        for (const { combo, quantity: comboQty } of preloadedCombos) {
+          const comboLineTotal = combo.discountedPrice * comboQty;
+          authoritativeSubtotal += comboLineTotal;
+          const componentsSummary = [];
+          const deductedComponents = [];
+          for (const comp of combo.items) {
+            const totalQty = comp.quantity * comboQty;
+            const deducted = await productRepository.atomicDeductVariantStock(
+              comp.productId,
+              comp.variantId,
+              totalQty,
+              tx.session
+            );
+            if (!deducted) {
+              throw new HttpError(
+                409,
+                `Combo "${combo.name}" is out of stock (concurrent checkout detected).`,
+                "INSUFFICIENT_STOCK"
+              );
+            }
+            tx.registerRollback(async () => {
+              await productRepository.atomicAdjustVariantStock(
+                comp.productId,
+                comp.variantId,
+                totalQty
+              );
+            });
+            const fifoAllocs = await purchaseLotRepository.allocateFifoForSale(
+              deducted.variant.id,
+              totalQty,
+              tx.session
+            );
+            if (fifoAllocs.length > 0) {
+              tx.registerRollback(async () => {
+                await purchaseLotRepository.releaseFifoAllocations(fifoAllocs);
+              });
+            }
+            const invTxId = `inv-${crypto12.randomUUID().slice(0, 8)}`;
+            await inventoryTransactionRepository.record(
+              {
+                id: invTxId,
+                productId: deducted.product.id,
+                productName: deducted.product.name,
+                variantId: deducted.variant.id,
+                sku: deducted.variant.sku,
+                color: deducted.variant.color,
+                size: deducted.variant.size,
+                transactionType: "Combo Sale",
+                quantityAdded: 0,
+                quantityDeducted: totalQty,
+                delta: -totalQty,
+                previousStock: deducted.previousStock,
+                newStock: deducted.newStock,
+                relatedOrderId: orderId,
+                relatedComboId: combo.id,
+                reason: `Combo Sale: ${combo.name} \xD7 ${comboQty} (${orderNumber})`,
+                actor: "Checkout",
+                createdAt: now
+              },
+              tx.session
+            );
+            tx.registerRollback(async () => {
+              await inventoryTransactionRepository.deleteById(invTxId);
+            });
+            const compUnitReg = Math.max(
+              0,
+              deducted.product.discountedPrice + deducted.variant.priceAdjustment
+            );
+            deductedComponents.push({
+              deducted,
+              totalQty,
+              unitQty: comp.quantity,
+              regularValue: compUnitReg * totalQty
+            });
+            componentsSummary.push({
+              productId: deducted.product.id,
+              productName: deducted.product.name,
+              variantId: deducted.variant.id,
+              sku: deducted.variant.sku,
+              color: deducted.variant.color,
+              size: deducted.variant.size,
+              unitQuantity: comp.quantity,
+              totalQuantity: totalQty
+            });
+            if (deducted.newStock <= settings.lowStockThreshold) {
+              lowStockAlerts.push({
+                productName: deducted.product.name,
+                sku: deducted.variant.sku,
+                color: deducted.variant.color,
+                size: deducted.variant.size,
+                remainingStock: deducted.newStock
+              });
+            }
+          }
+          const totalComponentRegular = deductedComponents.reduce((s, c) => s + c.regularValue, 0);
+          let allocatedCents = 0;
+          deductedComponents.forEach((entry, idx) => {
+            const isLast = idx === deductedComponents.length - 1;
+            const share = isLast ? Math.max(0, comboLineTotal - allocatedCents) : totalComponentRegular > 0 ? Math.round(entry.regularValue / totalComponentRegular * comboLineTotal) : Math.round(comboLineTotal / deductedComponents.length);
+            allocatedCents += share;
+            const unitPrice = entry.totalQty > 0 ? Math.round(share / entry.totalQty * 100) / 100 : 0;
+            resolvedItems.push({
+              productId: entry.deducted.product.id,
+              productName: entry.deducted.product.name,
+              productSlug: entry.deducted.product.slug,
+              variantId: entry.deducted.variant.id,
+              sku: entry.deducted.variant.sku,
+              color: entry.deducted.variant.color,
+              size: entry.deducted.variant.size,
+              image: entry.deducted.variant.image || entry.deducted.product.images[0] || combo.image,
+              quantity: entry.totalQty,
+              unitPrice,
+              lineTotal: share,
+              itemType: "combo",
+              comboId: combo.id,
+              comboName: combo.name
+            });
+          });
+          comboDetails.push({
+            comboId: combo.id,
+            comboName: combo.name,
+            comboSlug: combo.slug,
+            image: combo.image,
+            quantity: comboQty,
+            regularPrice: combo.regularPrice,
+            discountedPrice: combo.discountedPrice,
+            lineTotal: comboLineTotal,
+            components: componentsSummary
+          });
         }
         if (appliedCode) {
           const incremented = await couponRepository.atomicIncrementUsage(appliedCode, tx.session);
@@ -11192,7 +12970,7 @@ var orderService = {
         const lastTouch = input.lastTouchSource || firstTouch;
         const paymentStatus = resolveInitialPaymentStatus(input.paymentMethod);
         const order = {
-          id: `ord-${import_crypto11.default.randomUUID().slice(0, 8)}`,
+          id: orderId,
           orderNumber,
           userId: options.customerUserId || null,
           customerName: input.shippingAddress.fullName,
@@ -11201,6 +12979,7 @@ var orderService = {
           shippingAddress: input.shippingAddress,
           billingAddress: input.billingAddress || input.shippingAddress,
           items: resolvedItems,
+          comboDetails: comboDetails.length > 0 ? comboDetails : void 0,
           subtotal: authoritativeSubtotal,
           discountAmount,
           couponCode: appliedCode,
@@ -11215,8 +12994,11 @@ var orderService = {
           status: "New",
           deliveryZone: shippingCalc.zone,
           courierName: settings.courierPartners[0] || "Steadfast Express",
-          trackingCode: `TRK-${import_crypto11.default.randomBytes(3).toString("hex").toUpperCase()}`,
-          sessionId: input.sessionId || `sess-${import_crypto11.default.randomUUID().slice(0, 8)}`,
+          trackingCode: `TRK-${crypto12.randomBytes(3).toString("hex").toUpperCase()}`,
+          customerNote: input.customerNote?.trim() || void 0,
+          inventoryDeducted: true,
+          inventoryRestocked: false,
+          sessionId: input.sessionId || `sess-${crypto12.randomUUID().slice(0, 8)}`,
           firstTouchSource: firstTouch,
           lastTouchSource: lastTouch,
           utmCampaign: input.utmCampaign || void 0,
@@ -11232,9 +13014,20 @@ var orderService = {
         tx.registerRollback(async () => {
           await orderRepository.deleteById(savedOrder.id);
         });
+        await orderStatusHistoryRepository.record(
+          {
+            id: `osh-${crypto12.randomUUID().slice(0, 8)}`,
+            orderId: savedOrder.id,
+            orderNumber: savedOrder.orderNumber,
+            status: "New",
+            timestamp: now,
+            note: `Placed via ${input.paymentMethod}`
+          },
+          tx.session
+        );
         await paymentRepository.create(
           {
-            id: `pay-${import_crypto11.default.randomUUID().slice(0, 8)}`,
+            id: `pay-${crypto12.randomUUID().slice(0, 8)}`,
             orderId: savedOrder.id,
             orderNumber: savedOrder.orderNumber,
             idempotencyKey: input.idempotencyKey || `pay-idem-${savedOrder.id}`,
@@ -11260,7 +13053,7 @@ var orderService = {
       });
       await analyticsRepository.recordManyEvents(
         createdOrder.items.map((item) => ({
-          id: `ev-${import_crypto11.default.randomUUID().slice(0, 10)}`,
+          id: `ev-${crypto12.randomUUID().slice(0, 10)}`,
           sessionId: createdOrder.sessionId,
           visitorId: input.visitorId || createdOrder.sessionId,
           userId: createdOrder.userId,
@@ -11361,6 +13154,11 @@ var orderService = {
       deliveryZone: order.deliveryZone,
       courierName: order.courierName,
       trackingCode: order.trackingCode,
+      trackingUrl: order.trackingUrl,
+      shippedAt: order.shippedAt,
+      deliveredAt: order.deliveredAt,
+      estimatedDeliveryDate: order.estimatedDeliveryDate,
+      customerNote: isAuthorizedViewer ? order.customerNote : void 0,
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,
       subtotal: order.subtotal,
@@ -11368,10 +13166,11 @@ var orderService = {
       deliveryCharge: order.deliveryCharge,
       totalAmount: order.totalAmount,
       items: order.items,
+      comboDetails: order.comboDetails,
       statusHistory: order.statusHistory,
       destination: `${order.shippingAddress.area}, ${order.shippingAddress.district}`,
       authorizedViewer: isAuthorizedViewer,
-      canConfirmDelivery: isAuthorizedViewer && ["Confirmed", "Processing", "Shipped"].includes(order.status),
+      canConfirmDelivery: isAuthorizedViewer && ["Confirmed", "Processing", "Packed", "Shipped", "Out for Delivery"].includes(order.status),
       canRateAndReview: order.status === "Delivered",
       reviewedProductIds,
       deliveryEmail
@@ -11408,7 +13207,7 @@ var orderService = {
     if (["Cancelled", "Returned", "Refunded"].includes(order.status)) {
       throw new HttpError(400, `Cannot confirm delivery on a ${order.status} order.`);
     }
-    if (!["Confirmed", "Processing", "Shipped"].includes(order.status)) {
+    if (!["Confirmed", "Processing", "Packed", "Shipped", "Out for Delivery"].includes(order.status)) {
       throw new HttpError(
         400,
         "This order is awaiting acceptance by Brelvano. Once accepted, you can confirm delivery and rate your purchase."
@@ -11432,12 +13231,32 @@ var orderService = {
     const actorNote = isAdminActor ? `Delivery confirmed by ${params.adminUser.email}` : isOrderOwner ? "Delivery accepted & confirmed by verified customer" : "Delivery accepted & confirmed via verified confirmation token";
     const updatedHistory = [
       ...order.statusHistory,
-      { status: "Delivered", timestamp: now, note: actorNote }
+      {
+        status: "Delivered",
+        timestamp: now,
+        note: actorNote,
+        adminEmail: params.adminUser?.email,
+        adminName: params.adminUser?.name,
+        adminRole: params.adminUser?.role
+      }
     ];
     const updatedOrder = await orderRepository.updateById(order.id, {
       status: "Delivered",
+      deliveredAt: order.deliveredAt || now,
       updatedAt: now,
       statusHistory: updatedHistory
+    });
+    await orderStatusHistoryRepository.record({
+      id: `osh-${crypto12.randomUUID().slice(0, 8)}`,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      previousStatus: order.status,
+      status: "Delivered",
+      timestamp: now,
+      note: actorNote,
+      adminEmail: params.adminUser?.email,
+      adminName: params.adminUser?.name,
+      adminRole: params.adminUser?.role
     });
     const settings = await storeSettingsRepository.get();
     const [emailResult, adminDeliveryRes] = await Promise.all([
@@ -11462,6 +13281,19 @@ var orderService = {
       emailDispatched: emailResult
     };
   },
+  async getAdminOrderDetail(orderId) {
+    const order = await orderRepository.findById(orderId);
+    if (!order) throw new HttpError(404, "Order not found.");
+    const [statusRecords, paymentAudit] = await Promise.all([
+      orderStatusHistoryRepository.findByOrderId(order.id),
+      paymentRepository.findByOrderNumber(order.orderNumber)
+    ]);
+    return {
+      order: stripOrderSecrets(order),
+      statusRecords,
+      paymentAudit
+    };
+  },
   async updateOrderStatusByAdmin(orderId, payload, admin, baseUrl) {
     const order = await orderRepository.findById(orderId);
     if (!order) throw new HttpError(404, "Order not found.");
@@ -11474,12 +13306,31 @@ var orderService = {
         `Cannot transition order from ${order.status} to ${payload.status}. Allowed next statuses: ${getAllowedNextStatuses(order.status).join(", ")}.`
       );
     }
+    let safeTrackingUrl = order.trackingUrl;
+    if (payload.trackingUrl !== void 0) {
+      const trimmed = payload.trackingUrl.trim();
+      if (!trimmed) {
+        safeTrackingUrl = void 0;
+      } else {
+        const cleaned = sanitizeSafeActionUrl(trimmed);
+        if (!cleaned) {
+          throw new HttpError(400, "Tracking URL must be a valid http(s) URL.");
+        }
+        safeTrackingUrl = cleaned;
+      }
+    }
+    let safeEta = order.estimatedDeliveryDate;
+    if (payload.estimatedDeliveryDate !== void 0) {
+      safeEta = payload.estimatedDeliveryDate ? parseSafeIsoDate(payload.estimatedDeliveryDate, "") || void 0 : void 0;
+    }
     const now = (/* @__PURE__ */ new Date()).toISOString();
     const restockStatuses = ["Cancelled", "Returned", "Refunded"];
-    const wasRestocked = restockStatuses.includes(order.status);
+    const wasRestocked = Boolean(order.inventoryRestocked) || restockStatuses.includes(order.status);
     const willRestock = restockStatuses.includes(payload.status);
     const updatedOrder = await mongoLifecycle.runTransaction(async (tx) => {
+      let nextRestockedFlag = Boolean(order.inventoryRestocked);
       if (!wasRestocked && willRestock) {
+        const restockType = payload.status === "Returned" ? "Customer Return" : "Order Cancellation";
         for (const item of order.items) {
           const adj = await productRepository.atomicAdjustVariantStock(
             item.productId,
@@ -11490,20 +13341,30 @@ var orderService = {
           if (adj) {
             await inventoryTransactionRepository.record(
               {
-                id: `inv-${import_crypto11.default.randomUUID().slice(0, 8)}`,
+                id: `inv-${crypto12.randomUUID().slice(0, 8)}`,
                 productId: adj.product.id,
                 productName: adj.product.name,
                 variantId: adj.variant.id,
                 sku: adj.variant.sku,
                 color: adj.variant.color,
                 size: adj.variant.size,
+                transactionType: restockType,
+                quantityAdded: item.quantity,
+                quantityDeducted: 0,
                 delta: item.quantity,
                 previousStock: adj.previousStock,
                 newStock: adj.newStock,
+                relatedOrderId: order.id,
+                relatedComboId: item.comboId,
                 reason: `Restocked (${payload.status}) ${order.orderNumber}`,
                 actor: admin.email,
                 createdAt: now
               },
+              tx.session
+            );
+            await purchaseLotRepository.restockLatestForVariant(
+              item.variantId,
+              item.quantity,
               tx.session
             );
           }
@@ -11511,6 +13372,7 @@ var orderService = {
         if (order.couponCode) {
           await couponRepository.atomicDecrementUsage(order.couponCode, tx.session);
         }
+        nextRestockedFlag = true;
       } else if (wasRestocked && !willRestock) {
         for (const item of order.items) {
           const adj = await productRepository.atomicAdjustVariantStock(
@@ -11522,20 +13384,30 @@ var orderService = {
           if (adj) {
             await inventoryTransactionRepository.record(
               {
-                id: `inv-${import_crypto11.default.randomUUID().slice(0, 8)}`,
+                id: `inv-${crypto12.randomUUID().slice(0, 8)}`,
                 productId: adj.product.id,
                 productName: adj.product.name,
                 variantId: adj.variant.id,
                 sku: adj.variant.sku,
                 color: adj.variant.color,
                 size: adj.variant.size,
+                transactionType: item.itemType === "combo" ? "Combo Sale" : "Customer Sale",
+                quantityAdded: 0,
+                quantityDeducted: item.quantity,
                 delta: -item.quantity,
                 previousStock: adj.previousStock,
                 newStock: adj.newStock,
+                relatedOrderId: order.id,
+                relatedComboId: item.comboId,
                 reason: `Reopened (${payload.status}) ${order.orderNumber}`,
                 actor: admin.email,
                 createdAt: now
               },
+              tx.session
+            );
+            await purchaseLotRepository.allocateFifoForSale(
+              item.variantId,
+              item.quantity,
               tx.session
             );
           }
@@ -11543,20 +13415,30 @@ var orderService = {
         if (order.couponCode) {
           await couponRepository.atomicIncrementUsage(order.couponCode, tx.session);
         }
+        nextRestockedFlag = false;
       }
       const nextPaymentStatus = payload.status === "Refunded" ? "Refunded" : order.paymentStatus;
-      const updatedHistory = [
-        ...order.statusHistory,
-        {
-          status: payload.status,
-          timestamp: now,
-          note: payload.note ? payload.note.slice(0, 200) : `Updated by ${admin.name}`
-        }
-      ];
+      const nextCourier = payload.courierName ? payload.courierName.trim().slice(0, 80) : order.courierName;
+      const nextTracking = payload.trackingCode ? payload.trackingCode.trim().slice(0, 80) : order.trackingCode;
+      const noteText = payload.note ? payload.note.trim().slice(0, 240) : `Updated by ${admin.name}`;
+      const historyEntry = {
+        status: payload.status,
+        timestamp: now,
+        note: noteText,
+        adminEmail: admin.email,
+        adminName: admin.name,
+        adminRole: admin.role,
+        courierName: nextCourier,
+        trackingCode: nextTracking,
+        trackingUrl: safeTrackingUrl
+      };
+      const updatedHistory = [...order.statusHistory, historyEntry];
       let generatedDeliveryToken;
       let tokenPatch = {};
-      if (["Confirmed", "Processing", "Shipped"].includes(payload.status) && !order.deliveryConfirmTokenHash) {
-        generatedDeliveryToken = import_crypto11.default.randomBytes(32).toString("hex");
+      if (["Confirmed", "Processing", "Packed", "Shipped", "Out for Delivery"].includes(
+        payload.status
+      ) && !order.deliveryConfirmTokenHash) {
+        generatedDeliveryToken = crypto12.randomBytes(32).toString("hex");
         tokenPatch = {
           deliveryConfirmTokenHash: hashSessionToken(generatedDeliveryToken),
           deliveryConfirmTokenExpiresAt: new Date(
@@ -11564,16 +13446,34 @@ var orderService = {
           ).toISOString()
         };
       }
+      const shippedAt = ["Shipped", "Out for Delivery"].includes(payload.status) && !order.shippedAt ? now : order.shippedAt;
+      const deliveredAt = payload.status === "Delivered" && !order.deliveredAt ? now : order.deliveredAt;
       const saved = await orderRepository.updateById(
         order.id,
         {
           status: payload.status,
           paymentStatus: nextPaymentStatus,
-          courierName: payload.courierName ? payload.courierName.trim().slice(0, 80) : order.courierName,
-          trackingCode: payload.trackingCode ? payload.trackingCode.trim().slice(0, 80) : order.trackingCode,
+          courierName: nextCourier,
+          trackingCode: nextTracking,
+          trackingUrl: safeTrackingUrl,
+          estimatedDeliveryDate: safeEta,
+          internalNote: payload.internalNote !== void 0 ? payload.internalNote.trim().slice(0, 1e3) : order.internalNote,
+          shippedAt,
+          deliveredAt,
+          inventoryRestocked: nextRestockedFlag,
           updatedAt: now,
           statusHistory: updatedHistory,
           ...tokenPatch
+        },
+        tx.session
+      );
+      await orderStatusHistoryRepository.record(
+        {
+          id: `osh-${crypto12.randomUUID().slice(0, 8)}`,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          previousStatus: order.status,
+          ...historyEntry
         },
         tx.session
       );
@@ -11589,9 +13489,17 @@ var orderService = {
     });
     const settings = await storeSettingsRepository.get();
     let emailDispatched = null;
-    if (["Confirmed", "Processing", "Shipped", "Delivered", "Cancelled", "Returned", "Refunded"].includes(
-      payload.status
-    )) {
+    if ([
+      "Confirmed",
+      "Processing",
+      "Packed",
+      "Shipped",
+      "Out for Delivery",
+      "Delivered",
+      "Cancelled",
+      "Returned",
+      "Refunded"
+    ].includes(payload.status)) {
       emailDispatched = await sendOrderStatusEmail(
         updatedOrder.saved,
         payload.status,
@@ -11600,11 +13508,11 @@ var orderService = {
         payload.note ? payload.note.slice(0, 200) : void 0,
         { deliveryConfirmToken: updatedOrder.generatedDeliveryToken }
       );
-      const category = payload.status === "Confirmed" ? "Order Confirmation" : payload.status === "Shipped" ? "Shipping" : payload.status === "Delivered" ? "Delivery" : payload.status === "Refunded" ? "Payment" : "Shipping";
+      const category = payload.status === "Confirmed" ? "Order Confirmation" : payload.status === "Delivered" ? "Delivery" : payload.status === "Refunded" ? "Payment" : "Shipping";
       await recordEmailNotification(category, emailDispatched);
     }
     await auditLogRepository.record({
-      id: `log-${import_crypto11.default.randomUUID().slice(0, 8)}`,
+      id: `log-${crypto12.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: "ORDER_STATUS_UPDATED",
@@ -11663,7 +13571,7 @@ var orderService = {
           auditNote: entry2.note
         });
         await auditLogRepository.record({
-          id: `log-${import_crypto11.default.randomUUID().slice(0, 8)}`,
+          id: `log-${crypto12.randomUUID().slice(0, 8)}`,
           adminEmail: admin.email,
           adminRole: admin.role,
           action: "PAYMENT_VERIFIED",
@@ -11698,12 +13606,16 @@ var orderService = {
         paymentHistory: [...order.paymentHistory || [], entry],
         updatedAt: now
       });
-      const payment = await paymentRepository.updateStatusByOrderNumber(order.orderNumber, nextStatus, {
-        verifiedBy: admin.email,
-        auditNote: rejectionNote
-      });
+      const payment = await paymentRepository.updateStatusByOrderNumber(
+        order.orderNumber,
+        nextStatus,
+        {
+          verifiedBy: admin.email,
+          auditNote: rejectionNote
+        }
+      );
       await auditLogRepository.record({
-        id: `log-${import_crypto11.default.randomUUID().slice(0, 8)}`,
+        id: `log-${crypto12.randomUUID().slice(0, 8)}`,
         adminEmail: admin.email,
         adminRole: admin.role,
         action: "PAYMENT_REJECTED",
@@ -11716,6 +13628,39 @@ var orderService = {
 };
 
 // server/services/systemHealth.ts
+function buildBasicApiHealth() {
+  const cfg = getServerConfig();
+  return {
+    success: true,
+    ok: true,
+    service: "Brelvano API",
+    status: "running",
+    environment: cfg.app.nodeEnv,
+    apiVersion: "v1",
+    timestamp: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+async function buildDatabaseHealth(req) {
+  const dbHealth = await mongoLifecycle.checkHealth();
+  const storageMode = resolveActiveStorageMode();
+  const requestId = req.requestId || "unknown";
+  const healthy = storageMode === "mongodb" || storageMode === "local-dev";
+  return {
+    ok: healthy,
+    success: healthy,
+    service: "Brelvano Database",
+    provider: "MongoDB Atlas",
+    configured: dbHealth.configured,
+    connected: dbHealth.status === "connected",
+    status: dbHealth.status,
+    statusBanner: dbHealth.statusBanner,
+    storageMode,
+    pingOk: dbHealth.pingOk,
+    pingLatencyMs: dbHealth.pingLatencyMs,
+    timestamp: dbHealth.lastHealthCheckAt,
+    requestId
+  };
+}
 async function buildPublicHealth(req) {
   const dbHealth = await mongoLifecycle.checkHealth();
   const storageMode = resolveActiveStorageMode();
@@ -11994,6 +13939,12 @@ var adminController = {
     const page = req.query.page ? Number.parseInt(String(req.query.page), 10) : void 0;
     const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : void 0;
     const status = req.query.status ? String(req.query.status) : void 0;
+    const search = req.query.search ? String(req.query.search).trim().toLowerCase() : "";
+    const paymentStatus = req.query.paymentStatus ? String(req.query.paymentStatus) : "";
+    const paymentMethod = req.query.paymentMethod ? String(req.query.paymentMethod) : "";
+    const from = req.query.from ? String(req.query.from) : "";
+    const to = req.query.to ? String(req.query.to) : "";
+    const sort = req.query.sort ? String(req.query.sort) : "newest";
     const stripOrder = (ord) => {
       const clone = { ...ord };
       delete clone.deliveryConfirmTokenHash;
@@ -12001,7 +13952,10 @@ var adminController = {
       delete clone.deliveryConfirmTokenUsedAt;
       return clone;
     };
-    if (page && limit) {
+    const hasAdvancedFilters = Boolean(
+      search || paymentStatus && paymentStatus !== "all" || paymentMethod && paymentMethod !== "all" || from || to || sort !== "newest"
+    );
+    if (page && limit && !hasAdvancedFilters) {
       const paged = await orderRepository.paginate(page, limit, status);
       res.json({
         orders: paged.items.map((o) => stripOrder(o)),
@@ -12009,20 +13963,66 @@ var adminController = {
       });
       return;
     }
-    const orders = await orderRepository.findAll({ status });
+    let orders = await orderRepository.findAll({ status });
+    if (search) {
+      orders = orders.filter(
+        (o) => o.orderNumber.toLowerCase().includes(search) || o.customerName.toLowerCase().includes(search) || o.customerPhone.toLowerCase().includes(search) || o.customerEmail.toLowerCase().includes(search)
+      );
+    }
+    if (paymentStatus && paymentStatus !== "all") {
+      orders = orders.filter((o) => o.paymentStatus === paymentStatus);
+    }
+    if (paymentMethod && paymentMethod !== "all") {
+      orders = orders.filter((o) => o.paymentMethod === paymentMethod);
+    }
+    if (from) {
+      const fromMs = new Date(from).getTime();
+      if (Number.isFinite(fromMs)) {
+        orders = orders.filter((o) => new Date(o.createdAt).getTime() >= fromMs);
+      }
+    }
+    if (to) {
+      const toMs = new Date(to.length <= 10 ? `${to}T23:59:59.999Z` : to).getTime();
+      if (Number.isFinite(toMs)) {
+        orders = orders.filter((o) => new Date(o.createdAt).getTime() <= toMs);
+      }
+    }
+    if (sort === "oldest") {
+      orders = [...orders].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    } else if (sort === "amount_desc") {
+      orders = [...orders].sort((a, b) => b.totalAmount - a.totalAmount);
+    } else if (sort === "amount_asc") {
+      orders = [...orders].sort((a, b) => a.totalAmount - b.totalAmount);
+    }
+    if (page && limit) {
+      const safePage = Math.max(1, page);
+      const safeLimit = Math.min(100, Math.max(1, limit));
+      const total = orders.length;
+      const start = (safePage - 1) * safeLimit;
+      res.json({
+        orders: orders.slice(start, start + safeLimit).map((o) => stripOrder(o)),
+        pagination: {
+          page: safePage,
+          limit: safeLimit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / safeLimit))
+        }
+      });
+      return;
+    }
     res.json({ orders: orders.map((o) => stripOrder(o)) });
   }),
   updateOrderStatus: asyncHandler(async (req, res) => {
     const admin = req.adminUser;
-    const body = stripDollarKeys(req.body || {});
+    const raw = stripDollarKeys(req.body || {});
+    const parsed = orderAdminUpdateSchema.safeParse(raw);
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid order update payload." });
+      return;
+    }
     const result = await orderService.updateOrderStatusByAdmin(
       String(req.params.id || ""),
-      {
-        status: body.status,
-        courierName: body.courierName,
-        trackingCode: body.trackingCode,
-        note: body.note
-      },
+      parsed.data,
       admin,
       getSafeBaseUrl(req)
     );
@@ -12147,7 +14147,7 @@ var adminController = {
     const admin = req.adminUser;
     const settings = await storeSettingsRepository.get();
     const rawRecipient = String(req.body?.recipient || admin.email || settings.storeEmail).trim();
-    const parsedEmail = import_zod4.z.string().email().max(150).safeParse(rawRecipient);
+    const parsedEmail = z4.string().email().max(150).safeParse(rawRecipient);
     if (!parsedEmail.success) {
       res.status(400).json({ error: "Please provide a valid recipient email address." });
       return;
@@ -12183,7 +14183,7 @@ var adminController = {
 };
 
 // server/controllers/authController.ts
-var import_zod5 = require("zod");
+import { z as z5 } from "zod";
 var authController = {
   registerCustomer: asyncHandler(async (req, res) => {
     const parsed = registerSchema.safeParse(stripDollarKeys(req.body));
@@ -12263,7 +14263,7 @@ var authController = {
   }),
   updateCustomerAddresses: asyncHandler(async (req, res) => {
     const user = req.customerUser;
-    const parsed = import_zod5.z.array(addressSchema).max(10).safeParse(stripDollarKeys(req.body?.addresses));
+    const parsed = z5.array(addressSchema).max(10).safeParse(stripDollarKeys(req.body?.addresses));
     if (!parsed.success) {
       res.status(400).json({ error: "Please provide valid shipping address details." });
       return;
@@ -12320,6 +14320,920 @@ var authController = {
   getAdminMe: asyncHandler(async (req, res) => {
     const admin = req.adminUser;
     res.json({ admin: toPublicAdmin(admin) });
+  })
+};
+
+// server/services/inventoryLedgerService.ts
+import crypto13 from "crypto";
+var inventoryLedgerService = {
+  async getInventoryOverview(filters) {
+    const [settings, products, transactions, orders, lots] = await Promise.all([
+      storeSettingsRepository.get(),
+      productRepository.findAll(),
+      inventoryTransactionRepository.findAll({ limit: 5e3 }),
+      orderRepository.findAll(),
+      purchaseLotRepository.findAll()
+    ]);
+    let rows = computeInventoryOverviewRows({
+      products,
+      transactions,
+      orders,
+      purchaseLots: lots,
+      lowStockThreshold: settings.lowStockThreshold || 5
+    });
+    if (filters?.search) {
+      const q = filters.search.trim().toLowerCase();
+      rows = rows.filter(
+        (r) => r.productName.toLowerCase().includes(q) || r.sku.toLowerCase().includes(q) || r.color.toLowerCase().includes(q) || r.size.toLowerCase().includes(q)
+      );
+    }
+    if (filters?.status && filters.status !== "All") {
+      rows = rows.filter((r) => r.status === filters.status);
+    }
+    const totalStockValue = rows.reduce((s, r) => s + r.stockValue, 0);
+    const totalAvailableUnits = rows.reduce((s, r) => s + r.currentAvailableStock, 0);
+    const totalDamagedUnits = rows.reduce((s, r) => s + r.damagedStock, 0);
+    const lowStockCount = rows.filter((r) => r.status === "Low Stock" || r.status === "Out of Stock").length;
+    return {
+      rows,
+      summary: {
+        totalSkus: rows.length,
+        totalAvailableUnits,
+        totalStockValue: Math.round(totalStockValue * 100) / 100,
+        totalDamagedUnits,
+        lowStockCount
+      },
+      lowStockThreshold: settings.lowStockThreshold
+    };
+  },
+  async listTransactions(filters) {
+    const transactions = await inventoryTransactionRepository.findAll({
+      productId: filters?.productId,
+      variantId: filters?.variantId,
+      transactionType: filters?.transactionType,
+      from: filters?.from,
+      to: filters?.to,
+      limit: filters?.limit || 300
+    });
+    return { transactions };
+  },
+  async recordMovement(payload, admin) {
+    const qty = Math.floor(Number(payload.quantity || 0));
+    if (!Number.isFinite(qty) || qty <= 0) {
+      throw new HttpError(400, "Movement quantity must be a positive integer.");
+    }
+    return withConcurrencyLock(`inv-move:${payload.productId}:${payload.variantId}`, async () => {
+      let delta = -qty;
+      if (payload.transactionType === "Stock Adjustment" && payload.direction !== "deduct") {
+        delta = qty;
+      }
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const recorded = await mongoLifecycle.runTransaction(async (tx) => {
+        const adj = await productRepository.atomicAdjustVariantStock(
+          payload.productId,
+          payload.variantId,
+          delta,
+          { allowClampToZero: false, session: tx.session }
+        );
+        if (!adj) {
+          throw new HttpError(
+            400,
+            "Could not apply movement. Verify the SKU exists and has sufficient stock for deduction."
+          );
+        }
+        tx.registerRollback(async () => {
+          await productRepository.atomicAdjustVariantStock(
+            payload.productId,
+            payload.variantId,
+            -delta,
+            { allowClampToZero: true }
+          );
+        });
+        if (payload.transactionType === "Supplier Return") {
+          await purchaseLotRepository.recordSupplierReturnForVariant(
+            payload.variantId,
+            qty,
+            payload.wholesalerId,
+            tx.session
+          );
+        }
+        const txRecord = await inventoryTransactionRepository.record(
+          {
+            id: `inv-${crypto13.randomUUID().slice(0, 8)}`,
+            productId: adj.product.id,
+            productName: adj.product.name,
+            variantId: adj.variant.id,
+            sku: adj.variant.sku,
+            color: adj.variant.color,
+            size: adj.variant.size,
+            transactionType: payload.transactionType,
+            quantityAdded: delta > 0 ? delta : 0,
+            quantityDeducted: delta < 0 ? Math.abs(delta) : 0,
+            delta,
+            previousStock: adj.previousStock,
+            newStock: adj.newStock,
+            wholesalerId: payload.wholesalerId,
+            reason: payload.reason?.trim() || `${payload.transactionType} (${delta > 0 ? `+${delta}` : delta})`,
+            notes: payload.notes?.trim() || void 0,
+            actor: admin.email,
+            createdAt: now
+          },
+          tx.session
+        );
+        tx.registerRollback(async () => {
+          await inventoryTransactionRepository.deleteById(txRecord.id);
+        });
+        return txRecord;
+      });
+      await auditLogRepository.record({
+        id: `log-${crypto13.randomUUID().slice(0, 8)}`,
+        adminEmail: admin.email,
+        adminRole: admin.role,
+        action: "INVENTORY_MOVEMENT_RECORDED",
+        target: `${recorded.sku} \xB7 ${payload.transactionType} (${recorded.delta > 0 ? "+" : ""}${recorded.delta})`,
+        timestamp: now
+      });
+      return { transaction: recorded, stock: recorded.newStock };
+    });
+  }
+};
+
+// server/services/wholesaleService.ts
+import crypto14 from "crypto";
+function sanitizeWholesalerInput(payload) {
+  const name = String(payload.name || "").trim();
+  if (name.length < 2) {
+    throw new HttpError(400, "Wholesaler name must be at least 2 characters.");
+  }
+  const phone = String(payload.phone || "").trim();
+  if (!isValidPhoneNumber(phone)) {
+    throw new HttpError(400, "Provide a valid primary phone number for the wholesaler.");
+  }
+  const whatsappNumber = String(payload.whatsappNumber || "").trim();
+  if (whatsappNumber && !isValidPhoneNumber(whatsappNumber)) {
+    throw new HttpError(400, "WhatsApp number format is invalid.");
+  }
+  const email = String(payload.email || "").trim().toLowerCase();
+  if (email && !isValidOptionalEmail(email)) {
+    throw new HttpError(400, "Wholesaler email address is invalid.");
+  }
+  const facebookUrl = normalizeFacebookUrl(payload.facebookUrl);
+  if (payload.facebookUrl && payload.facebookUrl.trim() && !facebookUrl) {
+    throw new HttpError(400, "Facebook URL must be a valid http(s) URL.");
+  }
+  return {
+    name,
+    companyName: String(payload.companyName || name).trim(),
+    contactPerson: String(payload.contactPerson || "").trim() || void 0,
+    phone,
+    whatsappNumber: whatsappNumber || void 0,
+    email: email || void 0,
+    facebookUrl: facebookUrl || void 0,
+    address: String(payload.address || "").trim() || "Dhaka, Bangladesh",
+    paymentTerms: String(payload.paymentTerms || "").trim() || void 0,
+    notes: String(payload.notes || "").trim() || void 0,
+    active: payload.active !== false
+  };
+}
+async function resolvePurchaseItems(rawItems, productsById) {
+  if (!Array.isArray(rawItems) || rawItems.length === 0) {
+    throw new HttpError(400, "At least one purchase item is required.");
+  }
+  const resolved = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const row of rawItems) {
+    const qty = Math.floor(Number(row.orderedQuantity || 0));
+    const unitCost = Number(row.unitCost);
+    if (!row.productId || !row.variantId || qty < 1 || !Number.isFinite(unitCost) || unitCost < 0) {
+      throw new HttpError(
+        400,
+        "Every purchase item needs a valid variant, positive quantity, and non-negative unit cost."
+      );
+    }
+    const key = `${row.productId}::${row.variantId}`;
+    if (seen.has(key)) {
+      throw new HttpError(
+        400,
+        "Duplicate variant line detected in purchase order. Combine quantities on one row."
+      );
+    }
+    seen.add(key);
+    const prod = productsById.get(row.productId);
+    if (!prod) throw new HttpError(400, `Product "${row.productId}" not found.`);
+    const variant = prod.variants.find((v) => v.id === row.variantId);
+    if (!variant) throw new HttpError(400, `Variant "${row.variantId}" not found on ${prod.name}.`);
+    const roundedCost = Math.round(unitCost * 100) / 100;
+    resolved.push({
+      productId: prod.id,
+      productName: prod.name,
+      variantId: variant.id,
+      sku: variant.sku,
+      color: variant.color,
+      size: variant.size,
+      orderedQuantity: qty,
+      receivedQuantity: 0,
+      unitCost: roundedCost,
+      totalCost: Math.round(roundedCost * qty * 100) / 100,
+      note: row.note?.trim() || void 0
+    });
+  }
+  return resolved;
+}
+var wholesaleService = {
+  async listWholesalers(search) {
+    const [allWholesalers, purchases, payments] = await Promise.all([
+      wholesalerRepository.findAll(),
+      purchaseRepository.findAll(),
+      supplierPaymentRepository.findAll()
+    ]);
+    const cleanQ = (search || "").trim().toLowerCase();
+    const wholesalers = cleanQ ? allWholesalers.filter(
+      (w) => w.name.toLowerCase().includes(cleanQ) || w.companyName.toLowerCase().includes(cleanQ) || w.phone.toLowerCase().includes(cleanQ) || (w.email || "").toLowerCase().includes(cleanQ)
+    ) : allWholesalers;
+    return {
+      wholesalers: wholesalers.map((w) => {
+        const wPurchases = purchases.filter((p) => p.wholesalerId === w.id);
+        const wPayments = payments.filter((pay) => pay.wholesalerId === w.id);
+        const financials = computeWholesalerFinancials(wPurchases, wPayments);
+        return {
+          ...w,
+          summaryPreview: buildWholesalerSummaryPreview(w),
+          financialSummary: financials
+        };
+      })
+    };
+  },
+  async createWholesaler(payload, admin) {
+    const clean = sanitizeWholesalerInput(payload);
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const created = await wholesalerRepository.create({
+      id: `whl-${crypto14.randomUUID().slice(0, 8)}`,
+      ...clean,
+      createdAt: now,
+      updatedAt: now
+    });
+    await auditLogRepository.record({
+      id: `log-${crypto14.randomUUID().slice(0, 8)}`,
+      adminEmail: admin.email,
+      adminRole: admin.role,
+      action: "WHOLESALER_CREATED",
+      target: `${created.name} (${created.phone})`,
+      timestamp: now
+    });
+    return { wholesaler: created };
+  },
+  async updateWholesaler(id, payload, admin) {
+    const existing = await wholesalerRepository.findById(id);
+    if (!existing) throw new HttpError(404, "Wholesaler not found.");
+    const clean = sanitizeWholesalerInput(payload);
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const updated = await wholesalerRepository.updateById(id, {
+      ...clean,
+      updatedAt: now
+    });
+    await auditLogRepository.record({
+      id: `log-${crypto14.randomUUID().slice(0, 8)}`,
+      adminEmail: admin.email,
+      adminRole: admin.role,
+      action: "WHOLESALER_UPDATED",
+      target: `${updated.name} (${updated.phone})`,
+      timestamp: now
+    });
+    return { wholesaler: updated };
+  },
+  async deleteWholesaler(id, admin) {
+    const existing = await wholesalerRepository.findById(id);
+    if (!existing) throw new HttpError(404, "Wholesaler not found.");
+    const linkedPurchases = await purchaseRepository.findAll({ wholesalerId: id });
+    if (linkedPurchases.length > 0) {
+      throw new HttpError(
+        409,
+        `Cannot delete "${existing.name}" because ${linkedPurchases.length} purchase order(s) reference this supplier. Mark inactive instead.`,
+        "WHOLESALER_HAS_PURCHASES"
+      );
+    }
+    await wholesalerRepository.deleteById(id);
+    await auditLogRepository.record({
+      id: `log-${crypto14.randomUUID().slice(0, 8)}`,
+      adminEmail: admin.email,
+      adminRole: admin.role,
+      action: "WHOLESALER_DELETED",
+      target: existing.name,
+      timestamp: (/* @__PURE__ */ new Date()).toISOString()
+    });
+    return { ok: true };
+  },
+  async getWholesalerProfile(wholesalerId) {
+    const wholesaler = await wholesalerRepository.findById(wholesalerId);
+    if (!wholesaler) throw new HttpError(404, "Wholesaler not found.");
+    const [purchases, payments, lots, products] = await Promise.all([
+      purchaseRepository.findAll({ wholesalerId }),
+      supplierPaymentRepository.findByWholesaler(wholesalerId),
+      purchaseLotRepository.findAll({ wholesalerId }),
+      productRepository.findAll()
+    ]);
+    const paidByPurchase = /* @__PURE__ */ new Map();
+    for (const pay of payments) {
+      if (pay.purchaseId) {
+        paidByPurchase.set(pay.purchaseId, (paidByPurchase.get(pay.purchaseId) || 0) + pay.amount);
+      }
+    }
+    const enrichedPurchases = purchases.map((po) => {
+      const paidAmount = Math.round((paidByPurchase.get(po.id) || 0) * 100) / 100;
+      const dueAmount = Math.max(0, Math.round((po.totalCost - paidAmount) * 100) / 100);
+      return { ...po, paidAmount, dueAmount };
+    });
+    const financialSummary = computeWholesalerFinancials(purchases, payments);
+    const productHistory = computeWholesalerProductHistory({
+      wholesalerId,
+      purchases,
+      lots,
+      products
+    });
+    return {
+      wholesaler,
+      quickActions: buildWholesalerSummaryPreview(wholesaler),
+      financialSummary,
+      purchaseHistory: enrichedPurchases,
+      supplierPayments: payments,
+      productHistory
+    };
+  },
+  async recordSupplierPayment(wholesalerId, payload, admin) {
+    return withConcurrencyLock(`supplier-pay:${wholesalerId}`, async () => {
+      const wholesaler = await wholesalerRepository.findById(wholesalerId);
+      if (!wholesaler) throw new HttpError(404, "Wholesaler not found.");
+      const amount = Math.round(Number(payload.amount || 0) * 100) / 100;
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new HttpError(400, "Payment amount must be greater than zero.");
+      }
+      let linkedPurchase = null;
+      if (payload.purchaseId) {
+        linkedPurchase = await purchaseRepository.findById(payload.purchaseId);
+        if (!linkedPurchase || linkedPurchase.wholesalerId !== wholesalerId) {
+          throw new HttpError(404, "Linked purchase invoice not found for this wholesaler.");
+        }
+        if (linkedPurchase.status === "Cancelled") {
+          throw new HttpError(400, "Cannot record payment against a cancelled purchase order.");
+        }
+      }
+      const paymentDate = payload.paymentDate ? parseSafeIsoDate(payload.paymentDate, (/* @__PURE__ */ new Date()).toISOString()) : (/* @__PURE__ */ new Date()).toISOString();
+      if (!paymentDate) throw new HttpError(400, "Invalid payment date.");
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const createdPayment = await supplierPaymentRepository.create({
+        id: `spay-${crypto14.randomUUID().slice(0, 8)}`,
+        wholesalerId,
+        purchaseId: linkedPurchase?.id,
+        purchaseNumber: linkedPurchase?.purchaseNumber,
+        amount,
+        paymentMethod: payload.paymentMethod,
+        reference: payload.reference?.trim() || void 0,
+        paymentDate,
+        note: payload.note?.trim() || void 0,
+        recordedBy: admin.email,
+        createdAt: now
+      });
+      await auditLogRepository.record({
+        id: `log-${crypto14.randomUUID().slice(0, 8)}`,
+        adminEmail: admin.email,
+        adminRole: admin.role,
+        action: "SUPPLIER_PAYMENT_RECORDED",
+        target: `${wholesaler.name} \xB7 \u09F3${amount.toLocaleString()} (${payload.paymentMethod})`,
+        timestamp: now
+      });
+      const profile = await this.getWholesalerProfile(wholesalerId);
+      return { payment: createdPayment, profile };
+    });
+  },
+  async listPurchases(filters) {
+    const [purchases, payments] = await Promise.all([
+      purchaseRepository.findAll({ wholesalerId: filters?.wholesalerId, status: filters?.status }),
+      supplierPaymentRepository.findAll()
+    ]);
+    const cleanQ = (filters?.search || "").trim().toLowerCase();
+    const filtered = cleanQ ? purchases.filter(
+      (p) => p.purchaseNumber.toLowerCase().includes(cleanQ) || (p.invoiceNumber || "").toLowerCase().includes(cleanQ) || p.wholesalerName.toLowerCase().includes(cleanQ)
+    ) : purchases;
+    const paidByPurchase = /* @__PURE__ */ new Map();
+    for (const pay of payments) {
+      if (pay.purchaseId) {
+        paidByPurchase.set(pay.purchaseId, (paidByPurchase.get(pay.purchaseId) || 0) + pay.amount);
+      }
+    }
+    return {
+      purchases: filtered.map((p) => {
+        const paidAmount = Math.round((paidByPurchase.get(p.id) || 0) * 100) / 100;
+        return {
+          ...p,
+          paidAmount,
+          dueAmount: Math.max(0, Math.round((p.totalCost - paidAmount) * 100) / 100)
+        };
+      })
+    };
+  },
+  async getPurchaseDetail(id) {
+    const purchase = await purchaseRepository.findById(id);
+    if (!purchase) throw new HttpError(404, "Purchase order not found.");
+    const [wholesaler, payments] = await Promise.all([
+      wholesalerRepository.findById(purchase.wholesalerId),
+      supplierPaymentRepository.findByWholesaler(purchase.wholesalerId)
+    ]);
+    const poPayments = payments.filter((p) => p.purchaseId === purchase.id);
+    const paidAmount = Math.round(poPayments.reduce((s, p) => s + p.amount, 0) * 100) / 100;
+    return {
+      purchase: {
+        ...purchase,
+        paidAmount,
+        dueAmount: Math.max(0, Math.round((purchase.totalCost - paidAmount) * 100) / 100)
+      },
+      wholesaler,
+      payments: poPayments
+    };
+  },
+  async createPurchase(payload, admin) {
+    const wholesaler = await wholesalerRepository.findById(payload.wholesalerId);
+    if (!wholesaler) throw new HttpError(404, "Selected wholesaler does not exist.");
+    const products = await productRepository.findAll();
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const items = await resolvePurchaseItems(payload.items, byId);
+    const subtotal = Math.round(items.reduce((sum, i) => sum + i.totalCost, 0) * 100) / 100;
+    const additionalCost = Math.max(0, Math.round(Number(payload.additionalCost || 0) * 100) / 100);
+    const totalCost = Math.round((subtotal + additionalCost) * 100) / 100;
+    const paidAmount = Math.max(0, Math.round(Number(payload.paidAmount || 0) * 100) / 100);
+    const purchaseDate = payload.purchaseDate ? parseSafeIsoDate(payload.purchaseDate, (/* @__PURE__ */ new Date()).toISOString()) : (/* @__PURE__ */ new Date()).toISOString();
+    if (!purchaseDate) throw new HttpError(400, "Invalid purchase date.");
+    const expectedDeliveryDate = payload.expectedDeliveryDate ? parseSafeIsoDate(payload.expectedDeliveryDate, "") || void 0 : void 0;
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const purchaseNumber = `PO-${Date.now().toString().slice(-4)}${crypto14.randomBytes(1).toString("hex").toUpperCase()}`;
+    const initialStatus = payload.status === "Draft" ? "Draft" : "Pending";
+    const created = await mongoLifecycle.runTransaction(async (tx) => {
+      const po = await purchaseRepository.create(
+        {
+          id: `pur-${crypto14.randomUUID().slice(0, 8)}`,
+          purchaseNumber,
+          invoiceNumber: payload.invoiceNumber?.trim() || void 0,
+          wholesalerId: wholesaler.id,
+          wholesalerName: wholesaler.name,
+          purchaseDate,
+          expectedDeliveryDate,
+          items,
+          additionalCost,
+          subtotal,
+          totalCost,
+          status: initialStatus,
+          invoiceAttachment: payload.invoiceAttachment ? sanitizeImageUrl(payload.invoiceAttachment) : void 0,
+          notes: String(payload.notes || "").trim() || void 0,
+          receiveLogs: [],
+          createdBy: admin.email,
+          createdAt: now,
+          updatedAt: now
+        },
+        tx.session
+      );
+      tx.registerRollback(async () => {
+        await purchaseRepository.deleteById(po.id);
+      });
+      if (paidAmount > 0) {
+        const pay = await supplierPaymentRepository.create(
+          {
+            id: `spay-${crypto14.randomUUID().slice(0, 8)}`,
+            wholesalerId: wholesaler.id,
+            purchaseId: po.id,
+            purchaseNumber: po.purchaseNumber,
+            amount: paidAmount,
+            paymentMethod: payload.paymentMethod || "Bank Transfer",
+            reference: payload.paymentReference?.trim() || void 0,
+            paymentDate: now,
+            note: `Initial payment recorded on ${po.purchaseNumber}`,
+            recordedBy: admin.email,
+            createdAt: now
+          },
+          tx.session
+        );
+        tx.registerRollback(async () => {
+          await supplierPaymentRepository.deleteById(pay.id);
+        });
+      }
+      return po;
+    });
+    await auditLogRepository.record({
+      id: `log-${crypto14.randomUUID().slice(0, 8)}`,
+      adminEmail: admin.email,
+      adminRole: admin.role,
+      action: "PURCHASE_CREATED",
+      target: `${created.purchaseNumber} \xB7 ${wholesaler.name} (\u09F3${created.totalCost.toLocaleString()})`,
+      timestamp: now
+    });
+    return { purchase: created };
+  },
+  async updatePurchase(id, payload, admin) {
+    const existing = await purchaseRepository.findById(id);
+    if (!existing) throw new HttpError(404, "Purchase order not found.");
+    if (existing.status === "Received" && payload.items) {
+      throw new HttpError(400, "Cannot alter line items on an already received purchase order.");
+    }
+    if (payload.status === "Cancelled") {
+      const anyReceived = existing.items.some((i) => i.receivedQuantity > 0);
+      if (anyReceived) {
+        throw new HttpError(400, "Cannot cancel a purchase order that already has received inventory.");
+      }
+    }
+    let nextItems = existing.items;
+    if (payload.items && ["Draft", "Pending"].includes(existing.status)) {
+      const products = await productRepository.findAll();
+      const byId = new Map(products.map((p) => [p.id, p]));
+      nextItems = await resolvePurchaseItems(payload.items, byId);
+    }
+    const subtotal = Math.round(nextItems.reduce((sum, i) => sum + i.totalCost, 0) * 100) / 100;
+    const additionalCost = payload.additionalCost !== void 0 ? Math.max(0, Math.round(Number(payload.additionalCost) * 100) / 100) : existing.additionalCost;
+    const totalCost = Math.round((subtotal + additionalCost) * 100) / 100;
+    let nextStatus = existing.status;
+    if (payload.status === "Pending" && existing.status === "Draft") nextStatus = "Pending";
+    else if (payload.status === "Draft" && existing.status === "Pending") nextStatus = "Draft";
+    else if (payload.status === "Cancelled") nextStatus = "Cancelled";
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const updated = await purchaseRepository.updateById(id, {
+      status: nextStatus,
+      items: nextItems,
+      subtotal,
+      additionalCost,
+      totalCost,
+      invoiceNumber: payload.invoiceNumber !== void 0 ? payload.invoiceNumber.trim() || void 0 : existing.invoiceNumber,
+      invoiceAttachment: payload.invoiceAttachment !== void 0 ? sanitizeImageUrl(payload.invoiceAttachment) || void 0 : existing.invoiceAttachment,
+      notes: payload.notes !== void 0 ? payload.notes.trim() || void 0 : existing.notes,
+      updatedAt: now
+    });
+    await auditLogRepository.record({
+      id: `log-${crypto14.randomUUID().slice(0, 8)}`,
+      adminEmail: admin.email,
+      adminRole: admin.role,
+      action: "PURCHASE_UPDATED",
+      target: `${updated.purchaseNumber} -> ${updated.status}`,
+      timestamp: now
+    });
+    return { purchase: updated };
+  },
+  /**
+   * Atomically receives full or partial quantities from a Purchase Order into sellable inventory.
+   * Guarded by concurrency lock so simultaneous submissions cannot double-receive the same units.
+   */
+  async receivePurchaseItems(purchaseId, payload, admin) {
+    return withConcurrencyLock(`purchase-receive:${purchaseId}`, async () => {
+      const purchase = await purchaseRepository.findById(purchaseId);
+      if (!purchase) throw new HttpError(404, "Purchase order not found.");
+      if (purchase.status === "Cancelled") {
+        throw new HttpError(400, "Cannot receive stock for a cancelled purchase order.");
+      }
+      if (purchase.status === "Received") {
+        throw new HttpError(409, `Purchase order ${purchase.purchaseNumber} has already been fully received.`);
+      }
+      const receiveMap = /* @__PURE__ */ new Map();
+      if (payload.items && payload.items.length > 0) {
+        for (const row of payload.items) {
+          const qty = Math.floor(Number(row.quantity || 0));
+          if (qty < 0) throw new HttpError(400, "Receive quantity cannot be negative.");
+          if (qty > 0) {
+            receiveMap.set(row.variantId, (receiveMap.get(row.variantId) || 0) + qty);
+          }
+        }
+      } else {
+        for (const item of purchase.items) {
+          const rem = Math.max(0, item.orderedQuantity - item.receivedQuantity);
+          if (rem > 0) receiveMap.set(item.variantId, rem);
+        }
+      }
+      if (receiveMap.size === 0) {
+        throw new HttpError(400, "Specify at least one positive quantity to receive.");
+      }
+      const receiveList = [];
+      for (const [variantId, qty] of receiveMap.entries()) {
+        const line = purchase.items.find((i) => i.variantId === variantId);
+        if (!line) {
+          throw new HttpError(
+            400,
+            `Variant "${variantId}" is not part of purchase ${purchase.purchaseNumber}.`
+          );
+        }
+        const remainingToReceive = Math.max(0, line.orderedQuantity - line.receivedQuantity);
+        if (qty > remainingToReceive) {
+          throw new HttpError(
+            400,
+            `Cannot receive ${qty} units of ${line.sku}; only ${remainingToReceive} unit(s) remain unreceived.`
+          );
+        }
+        receiveList.push({ item: line, qty });
+      }
+      const now = (/* @__PURE__ */ new Date()).toISOString();
+      const updatedPurchase = await mongoLifecycle.runTransaction(async (tx) => {
+        const receivedSummary = [];
+        const createdLots = [];
+        for (const { item, qty } of receiveList) {
+          const adj = await productRepository.atomicAdjustVariantStock(
+            item.productId,
+            item.variantId,
+            qty,
+            { session: tx.session }
+          );
+          if (!adj) {
+            throw new HttpError(404, `Product variant ${item.sku} no longer exists.`);
+          }
+          tx.registerRollback(async () => {
+            await productRepository.atomicAdjustVariantStock(
+              item.productId,
+              item.variantId,
+              -qty,
+              { allowClampToZero: true }
+            );
+          });
+          const txId = `inv-${crypto14.randomUUID().slice(0, 8)}`;
+          await inventoryTransactionRepository.record(
+            {
+              id: txId,
+              productId: item.productId,
+              productName: item.productName,
+              variantId: item.variantId,
+              sku: item.sku,
+              color: item.color,
+              size: item.size,
+              transactionType: "Purchase Received",
+              quantityAdded: qty,
+              quantityDeducted: 0,
+              delta: qty,
+              previousStock: adj.previousStock,
+              newStock: adj.newStock,
+              relatedPurchaseId: purchase.id,
+              wholesalerId: purchase.wholesalerId,
+              unitCost: item.unitCost,
+              reason: `Purchase Received (${purchase.purchaseNumber}) from ${purchase.wholesalerName}`,
+              notes: payload.note?.trim() || void 0,
+              actor: admin.email,
+              createdAt: now
+            },
+            tx.session
+          );
+          tx.registerRollback(async () => {
+            await inventoryTransactionRepository.deleteById(txId);
+          });
+          createdLots.push({
+            id: `lot-${crypto14.randomUUID().slice(0, 8)}`,
+            purchaseId: purchase.id,
+            purchaseNumber: purchase.purchaseNumber,
+            wholesalerId: purchase.wholesalerId,
+            wholesalerName: purchase.wholesalerName,
+            productId: item.productId,
+            variantId: item.variantId,
+            sku: item.sku,
+            unitCost: item.unitCost,
+            originalQuantity: qty,
+            remainingQuantity: qty,
+            soldQuantity: 0,
+            returnedQuantity: 0,
+            receivedAt: now
+          });
+          receivedSummary.push({
+            productId: item.productId,
+            variantId: item.variantId,
+            sku: item.sku,
+            quantity: qty,
+            unitCost: item.unitCost
+          });
+        }
+        await purchaseLotRepository.createMany(createdLots, tx.session);
+        tx.registerRollback(async () => {
+          await purchaseLotRepository.deleteByIds(createdLots.map((l) => l.id));
+        });
+        const nextItems = purchase.items.map((item) => {
+          const add = receiveMap.get(item.variantId) || 0;
+          return {
+            ...item,
+            receivedQuantity: item.receivedQuantity + add
+          };
+        });
+        const allReceived = nextItems.every((i) => i.receivedQuantity >= i.orderedQuantity);
+        const nextStatus = allReceived ? "Received" : "Partially Received";
+        const nextLogs = [
+          ...purchase.receiveLogs || [],
+          {
+            id: `rcv-${crypto14.randomUUID().slice(0, 8)}`,
+            receivedAt: now,
+            receivedBy: admin.email,
+            note: payload.note?.trim() || void 0,
+            items: receivedSummary
+          }
+        ];
+        const saved = await purchaseRepository.updateById(
+          purchase.id,
+          {
+            status: nextStatus,
+            items: nextItems,
+            receiveLogs: nextLogs,
+            updatedAt: now
+          },
+          tx.session
+        );
+        tx.registerRollback(async () => {
+          await purchaseRepository.updateById(purchase.id, {
+            status: purchase.status,
+            items: purchase.items,
+            receiveLogs: purchase.receiveLogs,
+            updatedAt: purchase.updatedAt
+          });
+        });
+        return saved;
+      });
+      await auditLogRepository.record({
+        id: `log-${crypto14.randomUUID().slice(0, 8)}`,
+        adminEmail: admin.email,
+        adminRole: admin.role,
+        action: "PURCHASE_STOCK_RECEIVED",
+        target: `${updatedPurchase.purchaseNumber} -> ${updatedPurchase.status}`,
+        timestamp: now
+      });
+      return { purchase: updatedPurchase };
+    });
+  }
+};
+
+// server/controllers/erpController.ts
+var erpController = {
+  // Public Storefront Combos
+  listPublicCombos: asyncHandler(async (req, res) => {
+    const featuredOnly = req.query.featured === "true";
+    const result = await comboService.listStorefrontCombos(featuredOnly);
+    res.json(result);
+  }),
+  getPublicComboDetail: asyncHandler(async (req, res) => {
+    const result = await comboService.getComboBySlugOrId(String(req.params.slug || ""));
+    res.json(result);
+  }),
+  // Admin Combos CRUD
+  listAdminCombos: asyncHandler(async (_req, res) => {
+    const result = await comboService.listAdminCombos();
+    res.json(result);
+  }),
+  createCombo: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const parsed = comboUpsertSchema.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid combo configuration.", details: parsed.error.flatten() });
+      return;
+    }
+    const result = await comboService.createCombo(parsed.data, admin);
+    res.status(201).json(result);
+  }),
+  updateCombo: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const parsed = comboUpsertSchema.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid combo configuration.", details: parsed.error.flatten() });
+      return;
+    }
+    const result = await comboService.updateCombo(String(req.params.id || ""), parsed.data, admin);
+    res.json(result);
+  }),
+  deleteCombo: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const result = await comboService.deleteCombo(String(req.params.id || ""), admin);
+    res.json(result);
+  }),
+  // Admin Order Detail (Customer + Shipping/Billing + Combo Breakdown + Status Audit History)
+  getAdminOrderDetail: asyncHandler(async (req, res) => {
+    const result = await orderService.getAdminOrderDetail(String(req.params.id || ""));
+    res.json(result);
+  }),
+  // Wholesalers & Clickable Wholesaler Profile + Payment Ledger
+  listWholesalers: asyncHandler(async (req, res) => {
+    const search = req.query.search ? String(req.query.search) : void 0;
+    const result = await wholesaleService.listWholesalers(search);
+    res.json(result);
+  }),
+  createWholesaler: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const parsed = wholesalerUpsertSchema.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid wholesaler details.", details: parsed.error.flatten() });
+      return;
+    }
+    const result = await wholesaleService.createWholesaler(parsed.data, admin);
+    res.status(201).json(result);
+  }),
+  updateWholesaler: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const parsed = wholesalerUpsertSchema.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid wholesaler details.", details: parsed.error.flatten() });
+      return;
+    }
+    const result = await wholesaleService.updateWholesaler(
+      String(req.params.id || ""),
+      parsed.data,
+      admin
+    );
+    res.json(result);
+  }),
+  deleteWholesaler: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const result = await wholesaleService.deleteWholesaler(String(req.params.id || ""), admin);
+    res.json(result);
+  }),
+  getWholesalerProfile: asyncHandler(async (req, res) => {
+    const result = await wholesaleService.getWholesalerProfile(String(req.params.id || ""));
+    res.json(result);
+  }),
+  recordSupplierPayment: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const parsed = supplierPaymentSchema2.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid supplier payment payload.", details: parsed.error.flatten() });
+      return;
+    }
+    const result = await wholesaleService.recordSupplierPayment(
+      String(req.params.id || ""),
+      parsed.data,
+      admin
+    );
+    res.status(201).json(result);
+  }),
+  // Purchase Orders & Atomic Receiving
+  listPurchases: asyncHandler(async (req, res) => {
+    const result = await wholesaleService.listPurchases({
+      wholesalerId: req.query.wholesalerId ? String(req.query.wholesalerId) : void 0,
+      status: req.query.status ? String(req.query.status) : void 0,
+      search: req.query.search ? String(req.query.search) : void 0
+    });
+    res.json(result);
+  }),
+  getPurchaseDetail: asyncHandler(async (req, res) => {
+    const result = await wholesaleService.getPurchaseDetail(String(req.params.id || ""));
+    res.json(result);
+  }),
+  createPurchase: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const parsed = purchaseUpsertSchema.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid purchase order payload.", details: parsed.error.flatten() });
+      return;
+    }
+    const result = await wholesaleService.createPurchase(parsed.data, admin);
+    res.status(201).json(result);
+  }),
+  updatePurchase: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const parsed = purchasePatchSchema.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid purchase update payload.", details: parsed.error.flatten() });
+      return;
+    }
+    const result = await wholesaleService.updatePurchase(
+      String(req.params.id || ""),
+      parsed.data,
+      admin
+    );
+    res.json(result);
+  }),
+  receivePurchase: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const parsed = receivePurchaseSchema.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid stock receiving payload.", details: parsed.error.flatten() });
+      return;
+    }
+    const result = await wholesaleService.receivePurchaseItems(
+      String(req.params.id || ""),
+      parsed.data,
+      admin
+    );
+    res.json(result);
+  }),
+  // Inventory Overview & Immutable Transaction Ledger
+  getInventoryOverview: asyncHandler(async (req, res) => {
+    const result = await inventoryLedgerService.getInventoryOverview({
+      search: req.query.search ? String(req.query.search) : void 0,
+      status: req.query.status ? String(req.query.status) : void 0
+    });
+    res.json(result);
+  }),
+  listInventoryTransactions: asyncHandler(async (req, res) => {
+    const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : 300;
+    const result = await inventoryLedgerService.listTransactions({
+      productId: req.query.productId ? String(req.query.productId) : void 0,
+      variantId: req.query.variantId ? String(req.query.variantId) : void 0,
+      transactionType: req.query.transactionType ? String(req.query.transactionType) : void 0,
+      from: req.query.from ? String(req.query.from) : void 0,
+      to: req.query.to ? String(req.query.to) : void 0,
+      limit: Number.isFinite(limit) && limit > 0 ? Math.min(2e3, limit) : 300
+    });
+    res.json(result);
+  }),
+  recordInventoryMovement: asyncHandler(async (req, res) => {
+    const admin = req.adminUser;
+    const parsed = inventoryMovementSchema.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: "Invalid inventory movement payload.", details: parsed.error.flatten() });
+      return;
+    }
+    const result = await inventoryLedgerService.recordMovement(parsed.data, admin);
+    res.status(201).json(result);
   })
 };
 
@@ -12407,11 +15321,11 @@ var storefrontController = {
     res.status(payload.ok ? 200 : 503).json(payload);
   }),
   getLegacyHealth: asyncHandler(async (_req, res) => {
-    res.json({
-      ok: true,
-      brand: db.state.settings.brandName,
-      integrations: db.getIntegrationStatus()
-    });
+    res.status(200).json(buildBasicApiHealth());
+  }),
+  getDatabaseHealth: asyncHandler(async (req, res) => {
+    const payload = await buildDatabaseHealth(req);
+    res.status(payload.ok ? 200 : 503).json(payload);
   }),
   getBootstrap: asyncHandler(async (req, res) => {
     const payload = await catalogService.getStorefrontBootstrap();
@@ -12569,7 +15483,7 @@ var storefrontController = {
 
 // server/routes/v1Router.ts
 function createBusinessApiRouter(limiters, options = {}) {
-  const router = (0, import_express.Router)();
+  const router = Router();
   const { authLimiter, writeLimiter, trackLimiter } = limiters;
   if (options.legacyMode) {
     router.use((req, res, next) => {
@@ -12588,11 +15502,14 @@ function createBusinessApiRouter(limiters, options = {}) {
   } else {
     router.get("/health", storefrontController.getV1Health);
   }
+  router.get("/health/db", storefrontController.getDatabaseHealth);
   router.get("/admin/system-health", requireAdmin("analytics:read"), adminController.getSystemHealth);
   router.get("/storefront/bootstrap", storefrontController.getBootstrap);
   router.get("/categories", storefrontController.listCategories);
   router.get("/products", storefrontController.listProducts);
   router.get("/products/:slug", storefrontController.getProductDetail);
+  router.get("/combos", erpController.listPublicCombos);
+  router.get("/combos/:slug", erpController.getPublicComboDetail);
   router.get("/reviews", storefrontController.listReviews);
   router.post("/products/:id/reviews", writeLimiter, storefrontController.submitReview);
   router.get("/inventory/:productId", storefrontController.getInventoryByProduct);
@@ -12637,7 +15554,7 @@ function createBusinessApiRouter(limiters, options = {}) {
     "/admin/uploads",
     writeLimiter,
     requireAdmin("products:write"),
-    import_express.default.json({ limit: "8mb" }),
+    express.json({ limit: "8mb" }),
     adminController.uploadImage
   );
   router.delete("/admin/uploads/:id", requireAdmin("products:write"), adminController.deleteUpload);
@@ -12648,11 +15565,30 @@ function createBusinessApiRouter(limiters, options = {}) {
   router.post("/admin/categories", requireAdmin("categories:write"), adminController.createCategory);
   router.put("/admin/categories/:id", requireAdmin("categories:write"), adminController.updateCategory);
   router.delete("/admin/categories/:id", requireAdmin("categories:write"), adminController.deleteCategory);
+  router.get("/admin/combos", requireAdmin("analytics:read"), erpController.listAdminCombos);
+  router.post("/admin/combos", requireAdmin("combos:write"), erpController.createCombo);
+  router.put("/admin/combos/:id", requireAdmin("combos:write"), erpController.updateCombo);
+  router.delete("/admin/combos/:id", requireAdmin("combos:write"), erpController.deleteCombo);
   router.get("/admin/orders", requireAdmin("orders:read"), adminController.listOrders);
+  router.get("/admin/orders/:id", requireAdmin("orders:read"), erpController.getAdminOrderDetail);
   router.patch("/admin/orders/:id/status", requireAdmin("orders:write"), adminController.updateOrderStatus);
   router.patch("/admin/orders/:id/payment", requireAdmin("payments:verify"), adminController.verifyOrderPayment);
   router.get("/admin/inventory", requireAdmin("analytics:read"), adminController.getInventory);
   router.post("/admin/inventory/adjust", requireAdmin("inventory:write"), adminController.adjustInventory);
+  router.get("/admin/inventory/overview", requireAdmin("analytics:read"), erpController.getInventoryOverview);
+  router.get("/admin/inventory/transactions", requireAdmin("analytics:read"), erpController.listInventoryTransactions);
+  router.post("/admin/inventory/movements", requireAdmin("inventory:write"), erpController.recordInventoryMovement);
+  router.get("/admin/wholesalers", requireAdmin("wholesalers:read"), erpController.listWholesalers);
+  router.post("/admin/wholesalers", requireAdmin("wholesalers:write"), erpController.createWholesaler);
+  router.put("/admin/wholesalers/:id", requireAdmin("wholesalers:write"), erpController.updateWholesaler);
+  router.delete("/admin/wholesalers/:id", requireAdmin("wholesalers:write"), erpController.deleteWholesaler);
+  router.get("/admin/wholesalers/:id/profile", requireAdmin("wholesalers:read"), erpController.getWholesalerProfile);
+  router.post("/admin/wholesalers/:id/payments", requireAdmin("wholesalers:write"), erpController.recordSupplierPayment);
+  router.get("/admin/purchases", requireAdmin("wholesalers:read"), erpController.listPurchases);
+  router.get("/admin/purchases/:id", requireAdmin("wholesalers:read"), erpController.getPurchaseDetail);
+  router.post("/admin/purchases", requireAdmin("wholesalers:write"), erpController.createPurchase);
+  router.put("/admin/purchases/:id", requireAdmin("wholesalers:write"), erpController.updatePurchase);
+  router.post("/admin/purchases/:id/receive", requireAdmin("wholesalers:write"), erpController.receivePurchase);
   router.get("/admin/customers", requireAdmin("customers:read"), adminController.listCustomers);
   router.patch("/admin/customers/:id", requireAdmin("customers:write"), adminController.updateCustomer);
   router.get("/admin/marketing", requireAdmin("analytics:read"), adminController.getMarketing);
@@ -12688,14 +15624,14 @@ function createBusinessApiRouter(limiters, options = {}) {
 // server/app.ts
 function createApp() {
   const serverConfig = getServerConfig();
-  const app = (0, import_express2.default)();
+  const app = express2();
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(requestIdMiddleware);
   app.use(helmetMiddleware);
   app.use(compressionMiddleware);
   app.use(apiRequestLoggerMiddleware);
-  const defaultJsonParser = import_express2.default.json({ limit: "2mb" });
+  const defaultJsonParser = express2.json({ limit: "2mb" });
   app.use((req, res, next) => {
     if (req.path === "/api/admin/uploads" || req.path === "/api/v1/admin/uploads") {
       next();
@@ -12719,7 +15655,11 @@ function createApp() {
       serverConfig.security.rateLimitWindowMs
     )
   );
-  app.use("/api", async (_req, _res, next) => {
+  app.use("/api", async (req, _res, next) => {
+    if (req.path === "/health") {
+      next();
+      return;
+    }
     try {
       await db.ensureInitialized();
       next();
@@ -12744,7 +15684,7 @@ function createApp() {
     toPublicCustomer,
     logAdminAction: async (email, role, action, target) => {
       await auditLogRepository.record({
-        id: `log-${import_crypto12.default.randomUUID().slice(0, 8)}`,
+        id: `log-${crypto15.randomUUID().slice(0, 8)}`,
         adminEmail: email,
         adminRole: role,
         action,
@@ -12769,7 +15709,7 @@ function createApp() {
       ]);
       await Promise.all([
         notificationRepository.record({
-          id: `ntf-${import_crypto12.default.randomUUID().slice(0, 8)}`,
+          id: `ntf-${crypto15.randomUUID().slice(0, 8)}`,
           channel: "Email",
           category: "Account",
           recipient: welcomeRes.recipient,
@@ -12782,7 +15722,7 @@ function createApp() {
           createdAt: welcomeRes.sentAt
         }),
         notificationRepository.record({
-          id: `ntf-${import_crypto12.default.randomUUID().slice(0, 8)}`,
+          id: `ntf-${crypto15.randomUUID().slice(0, 8)}`,
           channel: "Email",
           category: "Admin Alert",
           recipient: adminAlertRes.recipient,
@@ -12824,7 +15764,6 @@ function getApp() {
 }
 async function handler(req, res) {
   try {
-    await db.ensureInitialized();
     const app = getApp();
     await new Promise((resolve, reject) => {
       res.once("finish", resolve);
@@ -12847,9 +15786,12 @@ async function handler(req, res) {
       res.setHeader("Content-Type", "application/json");
       res.end(
         JSON.stringify({
-          error: err instanceof Error ? err.message : "Unable to initialize Brelvano store server."
+          error: "Unable to initialize Brelvano store server."
         })
       );
     }
   }
 }
+export {
+  handler as default
+};
