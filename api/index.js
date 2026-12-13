@@ -1841,6 +1841,7 @@ var MongoLifecycleManager = class {
     this.lastError = null;
     this.listenersAttached = false;
     this.transactionsSupportedFlag = false;
+    this.replicaSetChecked = false;
     this.reconnectAttempts = 0;
   }
   attachListeners() {
@@ -1870,6 +1871,7 @@ var MongoLifecycleManager = class {
   async detectReplicaSetSupport() {
     if (mongoose2.connection.readyState !== 1 || !mongoose2.connection.db) {
       this.transactionsSupportedFlag = false;
+      this.replicaSetChecked = false;
       return false;
     }
     try {
@@ -1878,6 +1880,7 @@ var MongoLifecycleManager = class {
     } catch {
       this.transactionsSupportedFlag = false;
     }
+    this.replicaSetChecked = true;
     return this.transactionsSupportedFlag;
   }
   async connect(overrideUri, overrideDbName) {
@@ -1893,10 +1896,6 @@ var MongoLifecycleManager = class {
     }
     if (mongoose2.connection.readyState === 1) {
       this.state = "connected";
-      if (!cache.indexesEnsured) {
-        await this.ensureModelIndexes();
-        await this.detectReplicaSetSupport();
-      }
       return true;
     }
     if (cache.connectPromise) {
@@ -1911,13 +1910,11 @@ var MongoLifecycleManager = class {
           dbName,
           maxPoolSize: 10,
           minPoolSize: 0,
-          serverSelectionTimeoutMS: 8e3,
-          connectTimeoutMS: 8e3,
-          socketTimeoutMS: 25e3,
+          serverSelectionTimeoutMS: 4500,
+          connectTimeoutMS: 4500,
+          socketTimeoutMS: 2e4,
           retryWrites: true
         });
-        await this.ensureModelIndexes();
-        await this.detectReplicaSetSupport();
         this.state = "connected";
         this.lastSuccessfulConnectionAt = (/* @__PURE__ */ new Date()).toISOString();
         this.lastHealthCheckAt = this.lastSuccessfulConnectionAt;
@@ -1927,6 +1924,7 @@ var MongoLifecycleManager = class {
       } catch (err) {
         this.state = "error";
         this.transactionsSupportedFlag = false;
+        this.replicaSetChecked = false;
         this.lastError = sanitizeDatabaseError(err);
         this.lastHealthCheckAt = (/* @__PURE__ */ new Date()).toISOString();
         return false;
@@ -2114,6 +2112,9 @@ var MongoLifecycleManager = class {
   }
   async runTransaction(work, options = {}) {
     const maxRetries = Math.max(0, options.maxRetries ?? 2);
+    if (this.isConnected && !this.replicaSetChecked) {
+      await this.detectReplicaSetSupport();
+    }
     if (this.transactionsSupported) {
       let attempt = 0;
       while (true) {
@@ -2178,6 +2179,7 @@ var MongoLifecycleManager = class {
     }
     this.state = "disconnected";
     this.transactionsSupportedFlag = false;
+    this.replicaSetChecked = false;
   }
 };
 var mongoLifecycle = new MongoLifecycleManager();
@@ -4013,14 +4015,22 @@ var BrelvanoStore = class {
    * Never drops collections and never overwrites existing production records.
    */
   async seedMongoIfEmpty() {
-    const [existingCats, existingProducts, existingSettings] = await Promise.all([
-      CategoryModel.countDocuments(),
-      ProductModel.countDocuments(),
-      StoreSettingsModel.countDocuments()
-    ]);
-    if (existingCats > 0 || existingProducts > 0 || existingSettings > 0) {
+    const g = globalThis;
+    if (g.__brelvanoSeedVerified) return;
+    const existingSettings = await StoreSettingsModel.findOne({ _key: "singleton" }).select("_id").lean();
+    if (existingSettings) {
+      g.__brelvanoSeedVerified = true;
       return;
     }
+    const [existingCat, existingProd] = await Promise.all([
+      CategoryModel.findOne({}, { _id: 1 }).lean(),
+      ProductModel.findOne({}, { _id: 1 }).lean()
+    ]);
+    if (existingCat || existingProd) {
+      g.__brelvanoSeedVerified = true;
+      return;
+    }
+    await mongoLifecycle.ensureModelIndexes();
     const seed = createExtendedSeed();
     const safeInsert = async (model, docs) => {
       if (!docs.length) return;
@@ -11885,10 +11895,10 @@ var comboService = {
       combos: combos.map((combo) => enrichComboWithLiveStock(combo, products))
     };
   },
-  async listStorefrontCombos(featuredOnly = false) {
+  async listStorefrontCombos(featuredOnly = false, preloadedProducts) {
     const [combos, products] = await Promise.all([
       comboRepository.findAll({ activeOnly: true }),
-      productRepository.findAll({ activeOnly: true })
+      preloadedProducts ? Promise.resolve(preloadedProducts) : productRepository.findAll({ activeOnly: true })
     ]);
     const nowMs = Date.now();
     const enriched = combos.filter(
@@ -12017,15 +12027,15 @@ var comboService = {
 // server/services/catalogService.ts
 var catalogService = {
   async getStorefrontBootstrap() {
-    const [categories, products, reviews, campaigns, settings, popups, comboRes] = await Promise.all([
+    const [categories, products, reviews, campaigns, settings, popups] = await Promise.all([
       categoryRepository.findAll({ activeOnly: true }),
       productRepository.findAll({ activeOnly: true }),
       reviewRepository.findAll({ status: "Approved" }),
       campaignRepository.findAll({ activeOnly: true }),
       storeSettingsRepository.get(),
-      popupRepository.findAll(),
-      comboService.listStorefrontCombos(false)
+      popupRepository.findAll()
     ]);
+    const comboRes = await comboService.listStorefrontCombos(false, products);
     const popupGlobalEnabled = settings.popupGlobalEnabled !== false;
     return {
       categories,

@@ -193,15 +193,25 @@ export class BrelvanoStore {
    * Never drops collections and never overwrites existing production records.
    */
   private async seedMongoIfEmpty(): Promise<void> {
-    const [existingCats, existingProducts, existingSettings] = await Promise.all([
-      CategoryModel.countDocuments(),
-      ProductModel.countDocuments(),
-      StoreSettingsModel.countDocuments(),
-    ]);
+    const g = globalThis as typeof globalThis & { __brelvanoSeedVerified?: boolean };
+    if (g.__brelvanoSeedVerified) return;
 
-    if (existingCats > 0 || existingProducts > 0 || existingSettings > 0) {
+    const existingSettings = await StoreSettingsModel.findOne({ _key: 'singleton' }).select('_id').lean();
+    if (existingSettings) {
+      g.__brelvanoSeedVerified = true;
       return;
     }
+
+    const [existingCat, existingProd] = await Promise.all([
+      CategoryModel.findOne({}, { _id: 1 }).lean(),
+      ProductModel.findOne({}, { _id: 1 }).lean(),
+    ]);
+    if (existingCat || existingProd) {
+      g.__brelvanoSeedVerified = true;
+      return;
+    }
+
+    await mongoLifecycle.ensureModelIndexes();
 
     const seed = createExtendedSeed();
     const safeInsert = async (

@@ -119,9 +119,9 @@ export function resolveApiUrl(pathOrUrl: string): string {
 
 export async function apiFetch<T>(
   url: string,
-  options: RequestInit & { auth?: 'customer' | 'admin' | 'none' } = {},
+  options: RequestInit & { auth?: 'customer' | 'admin' | 'none'; timeoutMs?: number } = {},
 ): Promise<T> {
-  const { auth = 'none', headers, ...rest } = options;
+  const { auth = 'none', headers, timeoutMs = 15000, signal, ...rest } = options;
   const finalHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Requested-With': 'BrelvanoSPA',
@@ -133,21 +133,42 @@ export async function apiFetch<T>(
     finalHeaders.Authorization = `Bearer ${adminToken}`;
   }
 
-  const res = await fetch(resolveApiUrl(url), {
-    credentials: 'include',
-    ...rest,
-    headers: finalHeaders,
-  });
-  const contentType = res.headers.get('content-type') || '';
-  const payload = contentType.includes('application/json') ? await res.json() : await res.text();
-  if (!res.ok) {
-    const msg =
-      typeof payload === 'object' && payload && 'error' in payload
-        ? String((payload as { error: unknown }).error)
-        : `Request failed (${res.status})`;
-    throw new Error(msg);
+  const controller = new AbortController();
+  const timeoutId =
+    timeoutMs > 0
+      ? window.setTimeout(() => controller.abort(new Error('Request timed out')), timeoutMs)
+      : null;
+
+  if (signal) {
+    if (signal.aborted) controller.abort(signal.reason);
+    else signal.addEventListener('abort', () => controller.abort(signal.reason), { once: true });
   }
-  return payload as T;
+
+  try {
+    const res = await fetch(resolveApiUrl(url), {
+      credentials: 'include',
+      ...rest,
+      signal: controller.signal,
+      headers: finalHeaders,
+    });
+    const contentType = res.headers.get('content-type') || '';
+    const payload = contentType.includes('application/json') ? await res.json() : await res.text();
+    if (!res.ok) {
+      const msg =
+        typeof payload === 'object' && payload && 'error' in payload
+          ? String((payload as { error: unknown }).error)
+          : `Request failed (${res.status})`;
+      throw new Error(msg);
+    }
+    return payload as T;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Store server connection timed out. Please retry.');
+    }
+    throw err;
+  } finally {
+    if (timeoutId !== null) window.clearTimeout(timeoutId);
+  }
 }
 
 function isEssentialOnlyConsent(): boolean {

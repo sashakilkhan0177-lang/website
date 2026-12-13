@@ -88,6 +88,7 @@ export class MongoLifecycleManager {
   private lastError: string | null = null;
   private listenersAttached = false;
   private transactionsSupportedFlag = false;
+  private replicaSetChecked = false;
   private reconnectAttempts = 0;
 
   private attachListeners() {
@@ -119,6 +120,7 @@ export class MongoLifecycleManager {
   private async detectReplicaSetSupport(): Promise<boolean> {
     if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
       this.transactionsSupportedFlag = false;
+      this.replicaSetChecked = false;
       return false;
     }
     try {
@@ -130,6 +132,7 @@ export class MongoLifecycleManager {
     } catch {
       this.transactionsSupportedFlag = false;
     }
+    this.replicaSetChecked = true;
     return this.transactionsSupportedFlag;
   }
 
@@ -148,10 +151,6 @@ export class MongoLifecycleManager {
 
     if (mongoose.connection.readyState === 1) {
       this.state = 'connected';
-      if (!cache.indexesEnsured) {
-        await this.ensureModelIndexes();
-        await this.detectReplicaSetSupport();
-      }
       return true;
     }
 
@@ -169,14 +168,11 @@ export class MongoLifecycleManager {
           dbName,
           maxPoolSize: 10,
           minPoolSize: 0,
-          serverSelectionTimeoutMS: 8000,
-          connectTimeoutMS: 8000,
-          socketTimeoutMS: 25_000,
+          serverSelectionTimeoutMS: 4500,
+          connectTimeoutMS: 4500,
+          socketTimeoutMS: 20_000,
           retryWrites: true,
         });
-
-        await this.ensureModelIndexes();
-        await this.detectReplicaSetSupport();
 
         this.state = 'connected';
         this.lastSuccessfulConnectionAt = new Date().toISOString();
@@ -187,6 +183,7 @@ export class MongoLifecycleManager {
       } catch (err) {
         this.state = 'error';
         this.transactionsSupportedFlag = false;
+        this.replicaSetChecked = false;
         this.lastError = sanitizeDatabaseError(err);
         this.lastHealthCheckAt = new Date().toISOString();
         return false;
@@ -211,7 +208,7 @@ export class MongoLifecycleManager {
     return this.connect(overrideUri, overrideDbName);
   }
 
-  private async ensureModelIndexes(): Promise<void> {
+  async ensureModelIndexes(): Promise<void> {
     const cache = getGlobalMongoCache();
     if (cache.indexesEnsured) return;
     const models = Object.values(EXTENDED_MONGOOSE_MODELS);
@@ -400,6 +397,10 @@ export class MongoLifecycleManager {
   ): Promise<T> {
     const maxRetries = Math.max(0, options.maxRetries ?? 2);
 
+    if (this.isConnected && !this.replicaSetChecked) {
+      await this.detectReplicaSetSupport();
+    }
+
     if (this.transactionsSupported) {
       let attempt = 0;
       while (true) {
@@ -468,6 +469,7 @@ export class MongoLifecycleManager {
     }
     this.state = 'disconnected';
     this.transactionsSupportedFlag = false;
+    this.replicaSetChecked = false;
   }
 }
 

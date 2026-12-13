@@ -28,15 +28,15 @@ import { comboService } from './comboService';
 
 export const catalogService = {
   async getStorefrontBootstrap() {
-    const [categories, products, reviews, campaigns, settings, popups, comboRes] = await Promise.all([
+    const [categories, products, reviews, campaigns, settings, popups] = await Promise.all([
       categoryRepository.findAll({ activeOnly: true }),
       productRepository.findAll({ activeOnly: true }),
       reviewRepository.findAll({ status: 'Approved' }),
       campaignRepository.findAll({ activeOnly: true }),
       storeSettingsRepository.get(),
       popupRepository.findAll(),
-      comboService.listStorefrontCombos(false),
     ]);
+    const comboRes = await comboService.listStorefrontCombos(false, products);
     const popupGlobalEnabled = settings.popupGlobalEnabled !== false;
     return {
       categories,

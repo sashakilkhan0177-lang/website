@@ -88,10 +88,10 @@ export const comboService = {
     };
   },
 
-  async listStorefrontCombos(featuredOnly = false) {
+  async listStorefrontCombos(featuredOnly = false, preloadedProducts?: Product[]) {
     const [combos, products] = await Promise.all([
       comboRepository.findAll({ activeOnly: true }),
-      productRepository.findAll({ activeOnly: true }),
+      preloadedProducts ? Promise.resolve(preloadedProducts) : productRepository.findAll({ activeOnly: true }),
     ]);
     const nowMs = Date.now();
     const enriched = combos

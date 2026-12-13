@@ -162,8 +162,10 @@ export default function App() {
   }, [recentlyViewedIds]);
 
   const loadStorefront = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
-      const res = await apiFetch<BootstrapPayload>('/api/storefront/bootstrap');
+      const res = await apiFetch<BootstrapPayload>('/api/storefront/bootstrap', { timeoutMs: 15000 });
       setData(res);
       if (res.currentCustomer) {
         const cust = res.currentCustomer;
@@ -236,8 +238,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    loadStorefront();
-    recordVisit(window.location.pathname || '/');
+    void loadStorefront().finally(() => {
+      void recordVisit(window.location.pathname || '/');
+    });
 
     const onPopState = () => {
       setPath(window.location.pathname + window.location.search);
