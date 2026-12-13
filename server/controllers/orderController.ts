@@ -3,7 +3,7 @@
  * (`server/controllers/orderController.ts`)
  */
 import { adminUserRepository, orderRepository } from '../repositories';
-import { getSessionFromRequest, stripDollarKeys } from '../security';
+import { resolveSessionFromRequest, stripDollarKeys } from '../security';
 import { hasPermission } from '../../src/shared/commerce';
 import { orderService } from '../services/orderService';
 import { asyncHandler, getSafeBaseUrl } from '../utils';
@@ -16,7 +16,7 @@ export const orderController = {
       res.status(400).json({ error: 'Please complete all required shipping and item details.' });
       return;
     }
-    const customerSession = getSessionFromRequest(req, 'customer');
+    const customerSession = await resolveSessionFromRequest(req, 'customer');
     const result = await orderService.createOrder(parsed.data, {
       customerUserId: customerSession?.subjectId || null,
       baseUrl: getSafeBaseUrl(req),
@@ -41,8 +41,10 @@ export const orderController = {
       return;
     }
 
-    const customerSession = getSessionFromRequest(req, 'customer');
-    const adminSession = getSessionFromRequest(req, 'admin');
+    const [customerSession, adminSession] = await Promise.all([
+      resolveSessionFromRequest(req, 'customer'),
+      resolveSessionFromRequest(req, 'admin'),
+    ]);
     const confirmToken =
       (typeof req.query.token === 'string' ? req.query.token : '') ||
       (typeof req.headers['x-delivery-token'] === 'string' ? req.headers['x-delivery-token'] : '');
@@ -76,8 +78,10 @@ export const orderController = {
       (typeof req.query.token === 'string' ? req.query.token : undefined) ||
       (typeof req.headers['x-delivery-token'] === 'string' ? req.headers['x-delivery-token'] : undefined);
 
-    const customerSession = getSessionFromRequest(req, 'customer');
-    const adminSession = getSessionFromRequest(req, 'admin');
+    const [customerSession, adminSession] = await Promise.all([
+      resolveSessionFromRequest(req, 'customer'),
+      resolveSessionFromRequest(req, 'admin'),
+    ]);
     let authorizedAdmin = null;
     if (adminSession) {
       const admin = await adminUserRepository.findById(adminSession.subjectId);

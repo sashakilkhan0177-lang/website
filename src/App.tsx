@@ -1,13 +1,4 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { User as FirebaseUser } from 'firebase/auth';
-import {
-  ensureFirebaseUserProfile,
-  subscribeFirebaseAuth,
-  syncCartToFirestore,
-  syncFirebaseWishlist,
-  syncOrderToFirestore,
-  trackFirebaseAnalyticsEvent,
-} from '../config/firebase';
 import { AdminPortal } from './components/admin/AdminPortal';
 import { AccountPage, TrackOrderPage } from './components/storefront/AccountAndTrackPages';
 import { AnnouncementBar } from './components/storefront/AnnouncementBar';
@@ -20,12 +11,14 @@ import { HomePage } from './components/storefront/HomePage';
 import { Navbar } from './components/storefront/Navbar';
 import { ProductDetailPage } from './components/storefront/ProductDetailPage';
 import { PromoPopupModal } from './components/storefront/PromoPopupModal';
-import { apiFetch, recordEvent, recordVisit, updateSeoMeta } from './lib/api';
+import { apiFetch, getAttribution, recordEvent, recordVisit, updateSeoMeta } from './lib/api';
 import { resolveActiveAnnouncement, resolveCategoryBySlug } from './shared/commerce';
+import { computeComboAvailableQuantity } from './shared/erp';
 import type {
   AnnouncementBanner,
   Campaign,
   Category,
+  Combo,
   IntegrationStatus,
   Order,
   PopupCampaign,
@@ -39,6 +32,7 @@ import type {
 interface BootstrapPayload {
   categories: Category[];
   products: Product[];
+  combos?: Combo[];
   reviews: Review[];
   campaigns: Campaign[];
   settings: StoreSettings;
@@ -46,6 +40,7 @@ interface BootstrapPayload {
   activePopup?: PopupCampaign | null;
   popupGlobalEnabled?: boolean;
   integrations: IntegrationStatus;
+  currentCustomer?: PublicCustomer | null;
 }
 
 export default function App() {
@@ -83,23 +78,6 @@ export default function App() {
     }
   });
   const [customer, setCustomer] = useState<PublicCustomer | null>(null);
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-
-  useEffect(() => {
-    const unsub = subscribeFirebaseAuth((fbUser) => {
-      setFirebaseUser(fbUser);
-      if (fbUser) {
-        ensureFirebaseUserProfile(fbUser)
-          .then(({ wishlistProductIds }) => {
-            if (wishlistProductIds.length > 0) {
-              setWishlistIds((prev) => Array.from(new Set([...prev, ...wishlistProductIds])));
-            }
-          })
-          .catch(() => {});
-      }
-    });
-    return () => unsub();
-  }, []);
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     try {
       const saved = window.localStorage.getItem('brv_theme');
@@ -144,13 +122,28 @@ export default function App() {
     } catch {
       // ignore storage quota/privacy errors
     }
-    if (firebaseUser && firebaseUser.emailVerified) {
-      syncCartToFirestore(
-        firebaseUser,
-        cart.map((c) => ({ productId: c.productId, variantId: c.variantId, quantity: c.quantity })),
-      ).catch(() => {});
-    }
-  }, [cart, firebaseUser]);
+    if (!data) return;
+    const attr = getAttribution();
+    apiFetch('/api/cart', {
+      method: 'PUT',
+      auth: customer ? 'customer' : 'none',
+      body: JSON.stringify({
+        sessionId: attr.sessionId,
+        email: customer?.email,
+        items: cart.map((i) => ({
+          itemType: i.itemType || 'product',
+          comboId: i.comboId,
+          productId: i.productId,
+          productName: i.productName,
+          variantId: i.variantId,
+          color: i.color,
+          size: i.size,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice,
+        })),
+      }),
+    }).catch(() => {});
+  }, [cart, data, customer]);
 
   useEffect(() => {
     try {
@@ -172,9 +165,49 @@ export default function App() {
     try {
       const res = await apiFetch<BootstrapPayload>('/api/storefront/bootstrap');
       setData(res);
+      if (res.currentCustomer) {
+        const cust = res.currentCustomer;
+        setCustomer(cust);
+        if (cust.wishlistProductIds.length > 0) {
+          setWishlistIds((prev) => Array.from(new Set([...prev, ...cust.wishlistProductIds])));
+        }
+      }
       setCart((prev) =>
         prev
           .map((item) => {
+            if (item.itemType === 'combo') {
+              const targetComboId = item.comboId || item.productId;
+              const combo = (res.combos || []).find((c) => c.id === targetComboId);
+              if (!combo) return null;
+              const availableQty = computeComboAvailableQuantity(combo, res.products);
+              if (availableQty <= 0) return null;
+              const totalPieces = combo.items.reduce((s, ci) => s + ci.quantity, 0);
+              const componentsLabel = combo.items
+                .map((ci) => {
+                  const p = res.products.find((pr) => pr.id === ci.productId);
+                  const v = p?.variants.find((vr) => vr.id === ci.variantId);
+                  return `${p?.name || ci.productName || 'Piece'}${v ? ` (${v.color}/${v.size})` : ''} ×${ci.quantity}`;
+                })
+                .join(' + ');
+              return {
+                ...item,
+                itemType: 'combo' as const,
+                comboId: combo.id,
+                comboComponentsLabel: componentsLabel,
+                productId: combo.id,
+                productName: combo.name,
+                productSlug: combo.slug,
+                categoryId: 'combos',
+                variantId: `combo:${combo.id}`,
+                sku: combo.slug.toUpperCase(),
+                color: 'Curated Bundle',
+                size: `${totalPieces} Items`,
+                image: combo.image || item.image,
+                unitPrice: combo.discountedPrice,
+                maxStock: availableQty,
+                quantity: Math.min(availableQty, Math.max(1, item.quantity)),
+              };
+            }
             const prod = res.products.find((p) => p.id === item.productId);
             const variant = prod?.variants.find((v) => v.id === item.variantId);
             if (!prod || !variant || !variant.available || variant.stock <= 0) return null;
@@ -241,7 +274,6 @@ export default function App() {
   // Keep default page title, OpenGraph, robots, and JSON-LD synced across routes
   useEffect(() => {
     if (!data) return;
-    trackFirebaseAnalyticsEvent('page_view', { page_path: cleanPath });
     const gscCode = data.settings.analyticsConfig?.gscVerificationCode || '';
     const origin = window.location.origin;
 
@@ -341,6 +373,8 @@ export default function App() {
 
   const syncCartSnapshot = (nextCart: ClientCartItem[]) => {
     return nextCart.map((i) => ({
+      itemType: i.itemType || 'product',
+      comboId: i.comboId,
       productId: i.productId,
       productName: i.productName,
       variantId: i.variantId,
@@ -372,6 +406,7 @@ export default function App() {
         nextCart = [
           ...prev,
           {
+            itemType: 'product',
             productId: product.id,
             productName: product.name,
             productSlug: product.slug,
@@ -398,18 +433,66 @@ export default function App() {
         value: unitPrice * quantity,
         cartItems: syncCartSnapshot(nextCart),
       });
-      trackFirebaseAnalyticsEvent('add_to_cart', {
-        currency: data?.settings.currencyCode || 'BDT',
-        value: unitPrice * quantity,
-        items: [
-          {
-            item_id: product.id,
-            item_name: product.name,
-            item_variant: `${variant.color} / ${variant.size}`,
-            price: unitPrice,
-            quantity,
-          },
-        ],
+      return nextCart;
+    });
+    if (openDrawer) setCartOpen(true);
+  };
+
+  const handleAddComboToCart = (combo: Combo, quantity: number, openDrawer = true) => {
+    if (!data || quantity <= 0) return;
+    const availableQty = computeComboAvailableQuantity(combo, data.products);
+    if (availableQty <= 0) return;
+    const totalPieces = combo.items.reduce((s, ci) => s + ci.quantity, 0);
+    const componentsLabel = combo.items
+      .map((ci) => {
+        const p = data.products.find((pr) => pr.id === ci.productId);
+        const v = p?.variants.find((vr) => vr.id === ci.variantId);
+        return `${p?.name || ci.productName || 'Piece'}${v ? ` (${v.color}/${v.size})` : ''} ×${ci.quantity}`;
+      })
+      .join(' + ');
+    const syntheticVariantId = `combo:${combo.id}`;
+    setCart((prev) => {
+      const existing = prev.find((i) => i.variantId === syntheticVariantId);
+      const nextCart: ClientCartItem[] = existing
+        ? prev.map((i) =>
+            i.variantId === syntheticVariantId
+              ? {
+                  ...i,
+                  maxStock: availableQty,
+                  unitPrice: combo.discountedPrice,
+                  comboComponentsLabel: componentsLabel,
+                  quantity: Math.min(availableQty, i.quantity + quantity),
+                }
+              : i,
+          )
+        : [
+            ...prev,
+            {
+              itemType: 'combo',
+              comboId: combo.id,
+              comboComponentsLabel: componentsLabel,
+              productId: combo.id,
+              productName: combo.name,
+              productSlug: combo.slug,
+              categoryId: 'combos',
+              variantId: syntheticVariantId,
+              sku: combo.slug.toUpperCase(),
+              color: 'Curated Bundle',
+              size: `${totalPieces} Items`,
+              image: combo.image,
+              unitPrice: combo.discountedPrice,
+              maxStock: availableQty,
+              quantity: Math.min(availableQty, quantity),
+            },
+          ];
+      recordEvent({
+        type: 'add_to_cart',
+        productId: combo.id,
+        categoryId: 'combos',
+        variantId: syntheticVariantId,
+        quantity,
+        value: combo.discountedPrice * quantity,
+        cartItems: syncCartSnapshot(nextCart),
       });
       return nextCart;
     });
@@ -541,18 +624,12 @@ export default function App() {
           body: JSON.stringify({ productIds: next }),
         }).catch(() => {});
       }
-      if (firebaseUser) {
-        syncFirebaseWishlist(firebaseUser, next).catch(() => {});
-      }
       return next;
     });
   };
 
-  const handleOrderComplete = (order: Order) => {
+  const handleOrderComplete = (_order: Order) => {
     setCart([]);
-    if (firebaseUser) {
-      syncOrderToFirestore(firebaseUser, order).catch(() => {});
-    }
     loadStorefront();
   };
 
@@ -611,6 +688,7 @@ export default function App() {
       <HomePage
         categories={data.categories}
         products={data.products}
+        combos={data.combos || []}
         reviews={data.reviews}
         campaigns={data.campaigns}
         settings={data.settings}
@@ -619,6 +697,7 @@ export default function App() {
         onNavigate={navigate}
         onToggleWishlist={handleToggleWishlist}
         onQuickAdd={handleQuickAdd}
+        onAddComboToCart={handleAddComboToCart}
       />
     );
   } else if (cleanPath === '/shop' || cleanPath.startsWith('/category/')) {
@@ -705,7 +784,6 @@ export default function App() {
         settings={data.settings}
         integrations={data.integrations}
         customer={customer}
-        firebaseUser={firebaseUser}
         onOrderComplete={handleOrderComplete}
         onNavigate={navigate}
       />
@@ -741,7 +819,6 @@ export default function App() {
     content = (
       <AccountPage
         customer={customer}
-        firebaseUser={firebaseUser}
         products={data.products}
         wishlistIds={wishlistIds}
         settings={data.settings}
@@ -763,6 +840,7 @@ export default function App() {
       <HomePage
         categories={data.categories}
         products={data.products}
+        combos={data.combos || []}
         reviews={data.reviews}
         campaigns={data.campaigns}
         settings={data.settings}
@@ -771,6 +849,7 @@ export default function App() {
         onNavigate={navigate}
         onToggleWishlist={handleToggleWishlist}
         onQuickAdd={handleQuickAdd}
+        onAddComboToCart={handleAddComboToCart}
       />
     );
   }
@@ -781,7 +860,7 @@ export default function App() {
         currentPath={cleanPath}
         cartCount={cartCount}
         wishlistCount={wishlistIds.length}
-        customerName={customer?.name || firebaseUser?.displayName || undefined}
+        customerName={customer?.name || undefined}
         theme={theme}
         products={data.products}
         categories={data.categories}

@@ -24,21 +24,24 @@ import {
 import { hashSessionToken, safeEqualString } from '../security';
 import type { ProductQueryFilter } from '../types';
 import { HttpError, slugifyText } from '../utils';
+import { comboService } from './comboService';
 
 export const catalogService = {
   async getStorefrontBootstrap() {
-    const [categories, products, reviews, campaigns, settings, popups] = await Promise.all([
+    const [categories, products, reviews, campaigns, settings, popups, comboRes] = await Promise.all([
       categoryRepository.findAll({ activeOnly: true }),
       productRepository.findAll({ activeOnly: true }),
       reviewRepository.findAll({ status: 'Approved' }),
       campaignRepository.findAll({ activeOnly: true }),
       storeSettingsRepository.get(),
       popupRepository.findAll(),
+      comboService.listStorefrontCombos(false),
     ]);
     const popupGlobalEnabled = settings.popupGlobalEnabled !== false;
     return {
       categories,
       products,
+      combos: comboRes.combos,
       reviews,
       campaigns,
       settings,
@@ -566,5 +569,101 @@ export const catalogService = {
     });
 
     return { adjustment, stock: result.newStock };
+  },
+
+  async listActiveCategories() {
+    const categories = await categoryRepository.findAll({ activeOnly: true });
+    return { categories };
+  },
+
+  async listApprovedReviews(productId?: string) {
+    const reviews = await reviewRepository.findAll({
+      status: 'Approved',
+      ...(productId ? { productId } : {}),
+    });
+    return { reviews };
+  },
+
+  async getPublicInventory(productId: string) {
+    const product = await productRepository.findBySlugOrId(productId, true);
+    if (!product) throw new HttpError(404, 'Product not found.');
+    const totalStock = product.variants.reduce((sum, v) => sum + (v.available ? v.stock : 0), 0);
+    return {
+      productId: product.id,
+      slug: product.slug,
+      inStock: totalStock > 0,
+      totalStock,
+      variants: product.variants.map((v) => ({
+        variantId: v.id,
+        sku: v.sku,
+        color: v.color,
+        colorHex: v.colorHex,
+        size: v.size,
+        stock: v.stock,
+        available: v.available && v.stock > 0,
+      })),
+    };
+  },
+
+  async getPublicCms() {
+    const [settings, campaigns, popups] = await Promise.all([
+      storeSettingsRepository.get(),
+      campaignRepository.findAll({ activeOnly: true }),
+      popupRepository.findAll(),
+    ]);
+    const popupGlobalEnabled = settings.popupGlobalEnabled !== false;
+    return {
+      brandName: settings.brandName,
+      tagline: settings.tagline,
+      announcementBar: settings.announcementBar,
+      activeAnnouncement: resolveActiveAnnouncement(settings),
+      activePopup: resolveActivePopup(popups, popupGlobalEnabled),
+      popupGlobalEnabled,
+      campaigns,
+      seoDefaults: settings.seoDefaults,
+      contact: settings.contact || null,
+    };
+  },
+
+  async getPublicContact() {
+    const settings = await storeSettingsRepository.get();
+    return {
+      contact: settings.contact || {
+        businessName: settings.brandName || 'Brelvano',
+        phone: settings.storePhone || '',
+        whatsappNumber: settings.storePhone || '',
+        email: settings.storeEmail || '',
+        address: settings.storeAddress || '',
+        facebookUrl: '',
+        instagramUrl: '',
+        tiktokUrl: '',
+        youtubeUrl: '',
+        otherSocialLinks: [],
+        customerSupportInfo: '',
+        openingHours: settings.storeHours || '',
+      },
+    };
+  },
+
+  async getPublicAnnouncements() {
+    const settings = await storeSettingsRepository.get();
+    return {
+      activeAnnouncement: resolveActiveAnnouncement(settings),
+      insideDhakaCharge: settings.insideDhakaCharge,
+      outsideDhakaCharge: settings.outsideDhakaCharge,
+      freeShippingThreshold: settings.freeShippingThreshold,
+    };
+  },
+
+  async getPublicPopups() {
+    const [settings, popups] = await Promise.all([
+      storeSettingsRepository.get(),
+      popupRepository.findAll(),
+    ]);
+    const popupGlobalEnabled = settings.popupGlobalEnabled !== false;
+    return {
+      popupGlobalEnabled,
+      activePopup: resolveActivePopup(popups, popupGlobalEnabled),
+    };
   },
 };

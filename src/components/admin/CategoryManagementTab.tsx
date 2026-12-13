@@ -1,9 +1,5 @@
 import { useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, Edit2, Plus, Search, Trash2, Upload, X } from 'lucide-react';
-import {
-  deleteCategoryFromFirestore,
-  syncCategoryToFirestore,
-} from '../../../config/firebase';
 import { apiFetch, uploadAdminImage } from '../../lib/api';
 import type { Category, Product } from '../../shared/types';
 import { SafeImage } from '../SafeImage';
@@ -168,7 +164,6 @@ export function CategoryManagementTab({
             }),
           },
         );
-        syncCategoryToFirestore(res.category).catch(() => {});
         setFeedback(`Updated category "${res.category.name}".`);
       } else {
         const res = await apiFetch<{ category: Category }>('/api/admin/categories', {
@@ -184,7 +179,6 @@ export function CategoryManagementTab({
             bannerImage: catBannerImage || catImage || undefined,
           }),
         });
-        syncCategoryToFirestore(res.category).catch(() => {});
         setFeedback(`Created category "${res.category.name}".`);
       }
       resetForm();
@@ -201,12 +195,11 @@ export function CategoryManagementTab({
     setFeedback('');
     const nextStatus = (cat.status || 'Active') === 'Active' ? 'Inactive' : 'Active';
     try {
-      const res = await apiFetch<{ category: Category }>(`/api/admin/categories/${cat.id}`, {
+      await apiFetch<{ category: Category }>(`/api/admin/categories/${cat.id}`, {
         method: 'PUT',
         auth: 'admin',
         body: JSON.stringify({ status: nextStatus }),
       });
-      syncCategoryToFirestore(res.category).catch(() => {});
       setFeedback(`Category "${cat.name}" is now ${nextStatus}.`);
       await onRefreshStorefront();
     } catch (err) {
@@ -243,7 +236,6 @@ export function CategoryManagementTab({
     setFeedback('');
     try {
       await apiFetch(`/api/admin/categories/${cat.id}`, { method: 'DELETE', auth: 'admin' });
-      deleteCategoryFromFirestore(cat.id).catch(() => {});
       if (editingCategoryId === cat.id) resetForm();
       setFeedback(`Deleted category "${cat.name}".`);
       await onRefreshStorefront();

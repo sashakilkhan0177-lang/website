@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, Check, Heart, Minus, Plus, ShieldCheck, ShoppingBag, Star, Truck, ZoomIn } from 'lucide-react';
-import { trackFirebaseAnalyticsEvent } from '../../../config/firebase';
 import { apiFetch, recordEvent, updateSeoMeta } from '../../lib/api';
 import { calculateDiscountPercentage, formatBDT } from '../../shared/commerce';
 import type { Category, Product, ProductVariant, Review, StoreSettings } from '../../shared/types';
@@ -88,19 +87,6 @@ export function ProductDetailPage({
       color: first?.color,
       size: first?.size,
       value: product.discountedPrice,
-    });
-    trackFirebaseAnalyticsEvent('view_item', {
-      currency: settings.currencyCode || 'BDT',
-      value: product.discountedPrice,
-      items: [
-        {
-          item_id: product.id,
-          item_name: product.name,
-          item_brand: product.brand || 'Brelvano',
-          item_category: category?.name || product.subcategory,
-          price: product.discountedPrice,
-        },
-      ],
     });
 
     const origin = window.location.origin;

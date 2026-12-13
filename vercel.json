@@ -5,10 +5,26 @@
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/api/index.ts"
+      "destination": "/api/index.cjs"
     },
     {
-      "source": "/((?!assets/|src/assets/|uploads/|api/|favicon.ico|robots.txt|sitemap.xml).*)",
+      "source": "/uploads/(.*)",
+      "destination": "/api/index.cjs"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index.cjs"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/index.cjs"
+    },
+    {
+      "source": "/.well-known/(.*)",
+      "destination": "/api/index.cjs"
+    },
+    {
+      "source": "/((?!assets/|src/assets/|uploads/|api/|favicon.ico|robots.txt|sitemap.xml|\\.well-known/).*)",
       "destination": "/index.html"
     }
   ]

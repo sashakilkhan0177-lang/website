@@ -4,16 +4,26 @@
  * Guarantees:
  * - Idempotent order creation (in-flight lock + DB lookup + unique index guard)
  * - Atomic per-variant stock deduction preventing negative inventory & concurrent overselling
+ * - Dynamic Combo & Bundle checkout decomposition (deducts component variants atomically)
+ * - FIFO purchase-lot sales attribution & single-restock guarantee on cancellation/return
  * - Multi-document MongoDB transaction with automatic retry OR compensating rollback on failure
  * - Authoritative server-side pricing, coupon validation, and Inside/Outside Dhaka shipping
- * - Payment audit record persistence and strict order status state-machine enforcement
+ * - Payment audit record persistence and strict 11-state order lifecycle enforcement
  */
 import crypto from 'crypto';
-import { applyCouponDiscount, calculateDeliveryCharge } from '../../src/shared/commerce';
+import {
+  applyCouponDiscount,
+  calculateDeliveryCharge,
+  isWithinScheduleWindow,
+  sanitizeSafeActionUrl,
+} from '../../src/shared/commerce';
+import { computeComboAvailableQuantity } from '../../src/shared/erp';
 import type {
   AdminUser,
+  Combo,
   NotificationRecord,
   Order,
+  OrderComboSummary,
   OrderStatus,
   PaymentMethod,
   TrafficPlatform,
@@ -29,18 +39,21 @@ import {
   analyticsRepository,
   auditLogRepository,
   cartRepository,
+  comboRepository,
   couponRepository,
   inventoryTransactionRepository,
   notificationRepository,
   orderRepository,
+  orderStatusHistoryRepository,
   paymentRepository,
   productRepository,
+  purchaseLotRepository,
   reviewRepository,
   storeSettingsRepository,
   withConcurrencyLock,
 } from '../repositories';
 import { hashSessionToken, maskEmailAddress, maskPersonName, safeEqualString } from '../security';
-import { HttpError } from '../utils';
+import { HttpError, parseSafeIsoDate } from '../utils';
 import { ORDER_STATUS_VALUES } from '../validators';
 import { mongoLifecycle } from './mongoLifecycle';
 import {
@@ -54,9 +67,11 @@ export interface CreateOrderInput {
   shippingAddress: Order['shippingAddress'];
   billingAddress?: Order['billingAddress'];
   items: Array<{ productId: string; variantId: string; quantity: number }>;
+  comboItems?: Array<{ comboId: string; quantity: number }>;
   couponCode?: string | null;
   paymentMethod: PaymentMethod;
   paymentReference?: string;
+  customerNote?: string;
   sessionId?: string;
   visitorId?: string;
   firstTouchSource?: string;
@@ -106,10 +121,9 @@ function isTokenValidForOrder(order: Order, rawToken?: string): boolean {
 
 export const orderService = {
   /**
-   * Creates an order with full transactional consistency, atomic stock deduction,
-   * duplicate prevention via idempotencyKey, and compensating rollback on failure.
-   *
-   * Optional `hooks.beforeOrderPersist` is available for deterministic rollback testing.
+   * Creates an order (supporting individual variants and/or Combo bundles) with full
+   * transactional consistency, FIFO supplier lot attribution, duplicate prevention via
+   * idempotencyKey, and compensating rollback on failure.
    */
   async createOrder(
     input: CreateOrderInput,
@@ -157,9 +171,9 @@ export const orderService = {
         }
       }
 
-      // 2. Merge duplicate product+variant lines so duplicate lines cannot bypass stock caps
+      // 2. Merge duplicate product+variant lines and duplicate combo lines
       const mergedItems = new Map<string, { productId: string; variantId: string; quantity: number }>();
-      for (const reqItem of input.items) {
+      for (const reqItem of input.items || []) {
         const key = `${reqItem.productId}::${reqItem.variantId}`;
         const prev = mergedItems.get(key);
         if (prev) prev.quantity += reqItem.quantity;
@@ -167,11 +181,28 @@ export const orderService = {
       }
       const lineItems = Array.from(mergedItems.values());
 
-      // 3. Pre-validate product existence and coupon validity before starting deductions
+      const mergedCombos = new Map<string, { comboId: string; quantity: number }>();
+      for (const reqCombo of input.comboItems || []) {
+        const prev = mergedCombos.get(reqCombo.comboId);
+        if (prev) prev.quantity += reqCombo.quantity;
+        else mergedCombos.set(reqCombo.comboId, { ...reqCombo });
+      }
+      const comboLines = Array.from(mergedCombos.values());
+
+      if (lineItems.length === 0 && comboLines.length === 0) {
+        throw new HttpError(400, 'At least one product or combo item is required to place an order.');
+      }
+
+      // 3. Pre-validate products, combos & aggregate component demand before deducting
       let previewSubtotal = 0;
       const productCategoryMap = new Map<string, string>();
+      const allProducts = await productRepository.findAll({ activeOnly: true });
+      const productsById = new Map(allProducts.map((p) => [p.id, p]));
+
+      const demandByVariant = new Map<string, number>();
+
       for (const line of lineItems) {
-        const product = await productRepository.findById(line.productId);
+        const product = productsById.get(line.productId) || (await productRepository.findById(line.productId));
         if (!product || (product.status || 'Active') !== 'Active') {
           throw new HttpError(400, 'One of the selected products is no longer available.');
         }
@@ -182,9 +213,44 @@ export const orderService = {
             `Insufficient stock for ${product.name} (${variant ? `${variant.color} / ${variant.size}` : 'variant'}).`,
           );
         }
+        demandByVariant.set(variant.id, (demandByVariant.get(variant.id) || 0) + line.quantity);
         const unitPrice = Math.max(0, product.discountedPrice + variant.priceAdjustment);
         previewSubtotal += unitPrice * line.quantity;
         productCategoryMap.set(product.id, product.categoryId);
+      }
+
+      const preloadedCombos: Array<{ combo: Combo; quantity: number }> = [];
+      const nowMs = Date.now();
+      for (const cLine of comboLines) {
+        const combo = await comboRepository.findById(cLine.comboId);
+        if (!combo || !combo.active || !isWithinScheduleWindow(combo.startsAt, combo.endsAt, nowMs)) {
+          throw new HttpError(400, 'One of the selected combo bundles is currently unavailable.');
+        }
+        const maxComboQty = computeComboAvailableQuantity(combo, allProducts, { nowMs });
+        if (maxComboQty < cLine.quantity) {
+          throw new HttpError(
+            400,
+            maxComboQty === 0
+              ? `Combo bundle "${combo.name}" is currently out of stock.`
+              : `Only ${maxComboQty} unit(s) available for combo "${combo.name}".`,
+          );
+        }
+        for (const comp of combo.items) {
+          const need = comp.quantity * cLine.quantity;
+          const totalVariantNeed = (demandByVariant.get(comp.variantId) || 0) + need;
+          const prod = productsById.get(comp.productId);
+          const variant = prod?.variants.find((v) => v.id === comp.variantId);
+          if (!prod || !variant || !variant.available || variant.stock < totalVariantNeed) {
+            throw new HttpError(
+              400,
+              `Combined cart quantity exceeds available stock for ${prod?.name || 'combo component'}.`,
+            );
+          }
+          demandByVariant.set(comp.variantId, totalVariantNeed);
+          productCategoryMap.set(prod.id, prod.categoryId);
+        }
+        previewSubtotal += combo.discountedPrice * cLine.quantity;
+        preloadedCombos.push({ combo, quantity: cLine.quantity });
       }
 
       let discountAmount = 0;
@@ -199,7 +265,12 @@ export const orderService = {
             options.customerUserId,
           );
         }
-        const couponRes = applyCouponDiscount(previewSubtotal, coupon || undefined, new Date().toISOString(), customerCouponUsage);
+        const couponRes = applyCouponDiscount(
+          previewSubtotal,
+          coupon || undefined,
+          new Date().toISOString(),
+          customerCouponUsage,
+        );
         if (!couponRes.valid) {
           throw new HttpError(400, couponRes.reason || 'Invalid coupon code.');
         }
@@ -214,6 +285,7 @@ export const orderService = {
       ).toISOString();
 
       const now = new Date().toISOString();
+      const orderId = `ord-${crypto.randomUUID().slice(0, 8)}`;
       const orderNumber = `BRV-${Date.now().toString().slice(-4)}${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
       const lowStockAlerts: Array<{
         productName: string;
@@ -230,9 +302,10 @@ export const orderService = {
         usedNativeTransaction = tx.usedNativeTransaction;
 
         const resolvedItems: Order['items'] = [];
+        const comboDetails: OrderComboSummary[] = [];
         let authoritativeSubtotal = 0;
 
-        // 4a. Atomically deduct every variant's stock and record inventory transaction
+        // 4a. Atomically deduct every regular variant's stock, allocate FIFO lots, and record ledger
         for (const line of lineItems) {
           const deducted = await productRepository.atomicDeductVariantStock(
             line.productId,
@@ -248,7 +321,6 @@ export const orderService = {
             );
           }
 
-          // Compensating rollback in case a later item or order persistence fails
           tx.registerRollback(async () => {
             await productRepository.atomicAdjustVariantStock(
               line.productId,
@@ -256,6 +328,17 @@ export const orderService = {
               line.quantity,
             );
           });
+
+          const fifoAllocs = await purchaseLotRepository.allocateFifoForSale(
+            deducted.variant.id,
+            line.quantity,
+            tx.session,
+          );
+          if (fifoAllocs.length > 0) {
+            tx.registerRollback(async () => {
+              await purchaseLotRepository.releaseFifoAllocations(fifoAllocs);
+            });
+          }
 
           const unitPrice = Math.max(
             0,
@@ -276,6 +359,7 @@ export const orderService = {
             quantity: line.quantity,
             unitPrice,
             lineTotal,
+            itemType: 'product',
           });
 
           const invTxId = `inv-${crypto.randomUUID().slice(0, 8)}`;
@@ -288,9 +372,13 @@ export const orderService = {
               sku: deducted.variant.sku,
               color: deducted.variant.color,
               size: deducted.variant.size,
+              transactionType: 'Customer Sale',
+              quantityAdded: 0,
+              quantityDeducted: line.quantity,
               delta: -line.quantity,
               previousStock: deducted.previousStock,
               newStock: deducted.newStock,
+              relatedOrderId: orderId,
               reason: `Order ${orderNumber}`,
               actor: 'Checkout',
               createdAt: now,
@@ -310,6 +398,157 @@ export const orderService = {
               remainingStock: deducted.newStock,
             });
           }
+        }
+
+        // 4a-bis. Atomically decompose and deduct Combo & Bundle component variants
+        for (const { combo, quantity: comboQty } of preloadedCombos) {
+          const comboLineTotal = combo.discountedPrice * comboQty;
+          authoritativeSubtotal += comboLineTotal;
+
+          const componentsSummary: OrderComboSummary['components'] = [];
+          const deductedComponents: Array<{
+            deducted: NonNullable<Awaited<ReturnType<typeof productRepository.atomicDeductVariantStock>>>;
+            totalQty: number;
+            unitQty: number;
+            regularValue: number;
+          }> = [];
+
+          for (const comp of combo.items) {
+            const totalQty = comp.quantity * comboQty;
+            const deducted = await productRepository.atomicDeductVariantStock(
+              comp.productId,
+              comp.variantId,
+              totalQty,
+              tx.session,
+            );
+            if (!deducted) {
+              throw new HttpError(
+                409,
+                `Combo "${combo.name}" is out of stock (concurrent checkout detected).`,
+                'INSUFFICIENT_STOCK',
+              );
+            }
+            tx.registerRollback(async () => {
+              await productRepository.atomicAdjustVariantStock(
+                comp.productId,
+                comp.variantId,
+                totalQty,
+              );
+            });
+
+            const fifoAllocs = await purchaseLotRepository.allocateFifoForSale(
+              deducted.variant.id,
+              totalQty,
+              tx.session,
+            );
+            if (fifoAllocs.length > 0) {
+              tx.registerRollback(async () => {
+                await purchaseLotRepository.releaseFifoAllocations(fifoAllocs);
+              });
+            }
+
+            const invTxId = `inv-${crypto.randomUUID().slice(0, 8)}`;
+            await inventoryTransactionRepository.record(
+              {
+                id: invTxId,
+                productId: deducted.product.id,
+                productName: deducted.product.name,
+                variantId: deducted.variant.id,
+                sku: deducted.variant.sku,
+                color: deducted.variant.color,
+                size: deducted.variant.size,
+                transactionType: 'Combo Sale',
+                quantityAdded: 0,
+                quantityDeducted: totalQty,
+                delta: -totalQty,
+                previousStock: deducted.previousStock,
+                newStock: deducted.newStock,
+                relatedOrderId: orderId,
+                relatedComboId: combo.id,
+                reason: `Combo Sale: ${combo.name} × ${comboQty} (${orderNumber})`,
+                actor: 'Checkout',
+                createdAt: now,
+              },
+              tx.session,
+            );
+            tx.registerRollback(async () => {
+              await inventoryTransactionRepository.deleteById(invTxId);
+            });
+
+            const compUnitReg = Math.max(
+              0,
+              deducted.product.discountedPrice + deducted.variant.priceAdjustment,
+            );
+            deductedComponents.push({
+              deducted,
+              totalQty,
+              unitQty: comp.quantity,
+              regularValue: compUnitReg * totalQty,
+            });
+            componentsSummary.push({
+              productId: deducted.product.id,
+              productName: deducted.product.name,
+              variantId: deducted.variant.id,
+              sku: deducted.variant.sku,
+              color: deducted.variant.color,
+              size: deducted.variant.size,
+              unitQuantity: comp.quantity,
+              totalQuantity: totalQty,
+            });
+
+            if (deducted.newStock <= settings.lowStockThreshold) {
+              lowStockAlerts.push({
+                productName: deducted.product.name,
+                sku: deducted.variant.sku,
+                color: deducted.variant.color,
+                size: deducted.variant.size,
+                remainingStock: deducted.newStock,
+              });
+            }
+          }
+
+          // Prorate combo discounted lineTotal cleanly across components so sum(items.lineTotal) === subtotal
+          const totalComponentRegular = deductedComponents.reduce((s, c) => s + c.regularValue, 0);
+          let allocatedCents = 0;
+          deductedComponents.forEach((entry, idx) => {
+            const isLast = idx === deductedComponents.length - 1;
+            const share = isLast
+              ? Math.max(0, comboLineTotal - allocatedCents)
+              : totalComponentRegular > 0
+                ? Math.round((entry.regularValue / totalComponentRegular) * comboLineTotal)
+                : Math.round(comboLineTotal / deductedComponents.length);
+            allocatedCents += share;
+            const unitPrice = entry.totalQty > 0 ? Math.round((share / entry.totalQty) * 100) / 100 : 0;
+
+            resolvedItems.push({
+              productId: entry.deducted.product.id,
+              productName: entry.deducted.product.name,
+              productSlug: entry.deducted.product.slug,
+              variantId: entry.deducted.variant.id,
+              sku: entry.deducted.variant.sku,
+              color: entry.deducted.variant.color,
+              size: entry.deducted.variant.size,
+              image: entry.deducted.variant.image || entry.deducted.product.images[0] || combo.image,
+              quantity: entry.totalQty,
+              unitPrice,
+              lineTotal: share,
+              itemType: 'combo',
+              comboId: combo.id,
+              comboName: combo.name,
+            });
+          });
+
+          comboDetails.push({
+            comboId: combo.id,
+            comboName: combo.name,
+            comboSlug: combo.slug,
+            image: combo.image,
+            quantity: comboQty,
+            regularPrice: combo.regularPrice,
+            discountedPrice: combo.discountedPrice,
+            lineTotal: comboLineTotal,
+            components: componentsSummary,
+          });
         }
 
         // 4b. Atomically increment coupon usage if applied
@@ -337,7 +576,7 @@ export const orderService = {
         const paymentStatus = resolveInitialPaymentStatus(input.paymentMethod);
 
         const order: Order = {
-          id: `ord-${crypto.randomUUID().slice(0, 8)}`,
+          id: orderId,
           orderNumber,
           userId: options.customerUserId || null,
           customerName: input.shippingAddress.fullName,
@@ -346,6 +585,7 @@ export const orderService = {
           shippingAddress: input.shippingAddress,
           billingAddress: input.billingAddress || input.shippingAddress,
           items: resolvedItems,
+          comboDetails: comboDetails.length > 0 ? comboDetails : undefined,
           subtotal: authoritativeSubtotal,
           discountAmount,
           couponCode: appliedCode,
@@ -361,6 +601,9 @@ export const orderService = {
           deliveryZone: shippingCalc.zone,
           courierName: settings.courierPartners[0] || 'Steadfast Express',
           trackingCode: `TRK-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+          customerNote: input.customerNote?.trim() || undefined,
+          inventoryDeducted: true,
+          inventoryRestocked: false,
           sessionId: input.sessionId || `sess-${crypto.randomUUID().slice(0, 8)}`,
           firstTouchSource: firstTouch,
           lastTouchSource: lastTouch,
@@ -375,11 +618,23 @@ export const orderService = {
           await options.hooks.beforeOrderPersist();
         }
 
-        // 4d. Persist Order & Payment audit record
+        // 4d. Persist Order, Status History & Payment audit record
         const savedOrder = await orderRepository.create(order, tx.session);
         tx.registerRollback(async () => {
           await orderRepository.deleteById(savedOrder.id);
         });
+
+        await orderStatusHistoryRepository.record(
+          {
+            id: `osh-${crypto.randomUUID().slice(0, 8)}`,
+            orderId: savedOrder.id,
+            orderNumber: savedOrder.orderNumber,
+            status: 'New',
+            timestamp: now,
+            note: `Placed via ${input.paymentMethod}`,
+          },
+          tx.session,
+        );
 
         await paymentRepository.create(
           {
@@ -544,6 +799,11 @@ export const orderService = {
       deliveryZone: order.deliveryZone,
       courierName: order.courierName,
       trackingCode: order.trackingCode,
+      trackingUrl: order.trackingUrl,
+      shippedAt: order.shippedAt,
+      deliveredAt: order.deliveredAt,
+      estimatedDeliveryDate: order.estimatedDeliveryDate,
+      customerNote: isAuthorizedViewer ? order.customerNote : undefined,
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,
       subtotal: order.subtotal,
@@ -551,11 +811,13 @@ export const orderService = {
       deliveryCharge: order.deliveryCharge,
       totalAmount: order.totalAmount,
       items: order.items,
+      comboDetails: order.comboDetails,
       statusHistory: order.statusHistory,
       destination: `${order.shippingAddress.area}, ${order.shippingAddress.district}`,
       authorizedViewer: isAuthorizedViewer,
       canConfirmDelivery:
-        isAuthorizedViewer && ['Confirmed', 'Processing', 'Shipped'].includes(order.status),
+        isAuthorizedViewer &&
+        ['Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery'].includes(order.status),
       canRateAndReview: order.status === 'Delivered',
       reviewedProductIds,
       deliveryEmail,
@@ -604,7 +866,7 @@ export const orderService = {
     if (['Cancelled', 'Returned', 'Refunded'].includes(order.status)) {
       throw new HttpError(400, `Cannot confirm delivery on a ${order.status} order.`);
     }
-    if (!['Confirmed', 'Processing', 'Shipped'].includes(order.status)) {
+    if (!['Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery'].includes(order.status)) {
       throw new HttpError(
         400,
         'This order is awaiting acceptance by Brelvano. Once accepted, you can confirm delivery and rate your purchase.',
@@ -636,14 +898,34 @@ export const orderService = {
 
     const updatedHistory = [
       ...order.statusHistory,
-      { status: 'Delivered' as const, timestamp: now, note: actorNote },
+      {
+        status: 'Delivered' as const,
+        timestamp: now,
+        note: actorNote,
+        adminEmail: params.adminUser?.email,
+        adminName: params.adminUser?.name,
+        adminRole: params.adminUser?.role,
+      },
     ];
-    // Preserve paymentStatus honestly — delivery confirmation must NEVER auto-mark an order Paid
     const updatedOrder = (await orderRepository.updateById(order.id, {
       status: 'Delivered',
+      deliveredAt: order.deliveredAt || now,
       updatedAt: now,
       statusHistory: updatedHistory,
     }))!;
+
+    await orderStatusHistoryRepository.record({
+      id: `osh-${crypto.randomUUID().slice(0, 8)}`,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      previousStatus: order.status,
+      status: 'Delivered',
+      timestamp: now,
+      note: actorNote,
+      adminEmail: params.adminUser?.email,
+      adminName: params.adminUser?.name,
+      adminRole: params.adminUser?.role,
+    });
 
     const settings = await storeSettingsRepository.get();
     const [emailResult, adminDeliveryRes] = await Promise.all([
@@ -670,9 +952,31 @@ export const orderService = {
     };
   },
 
+  async getAdminOrderDetail(orderId: string) {
+    const order = await orderRepository.findById(orderId);
+    if (!order) throw new HttpError(404, 'Order not found.');
+    const [statusRecords, paymentAudit] = await Promise.all([
+      orderStatusHistoryRepository.findByOrderId(order.id),
+      paymentRepository.findByOrderNumber(order.orderNumber),
+    ]);
+    return {
+      order: stripOrderSecrets(order),
+      statusRecords,
+      paymentAudit,
+    };
+  },
+
   async updateOrderStatusByAdmin(
     orderId: string,
-    payload: { status: OrderStatus; courierName?: string; trackingCode?: string; note?: string },
+    payload: {
+      status: OrderStatus;
+      courierName?: string;
+      trackingCode?: string;
+      trackingUrl?: string;
+      estimatedDeliveryDate?: string | null;
+      internalNote?: string;
+      note?: string;
+    },
     admin: AdminUser,
     baseUrl: string,
   ) {
@@ -688,16 +992,42 @@ export const orderService = {
       );
     }
 
+    let safeTrackingUrl = order.trackingUrl;
+    if (payload.trackingUrl !== undefined) {
+      const trimmed = payload.trackingUrl.trim();
+      if (!trimmed) {
+        safeTrackingUrl = undefined;
+      } else {
+        const cleaned = sanitizeSafeActionUrl(trimmed);
+        if (!cleaned) {
+          throw new HttpError(400, 'Tracking URL must be a valid http(s) URL.');
+        }
+        safeTrackingUrl = cleaned;
+      }
+    }
+
+    let safeEta = order.estimatedDeliveryDate;
+    if (payload.estimatedDeliveryDate !== undefined) {
+      safeEta = payload.estimatedDeliveryDate
+        ? parseSafeIsoDate(payload.estimatedDeliveryDate, '') || undefined
+        : undefined;
+    }
+
     const now = new Date().toISOString();
     const restockStatuses: OrderStatus[] = ['Cancelled', 'Returned', 'Refunded'];
-    const wasRestocked = restockStatuses.includes(order.status);
+    const wasRestocked = Boolean(order.inventoryRestocked) || restockStatuses.includes(order.status);
     const willRestock = restockStatuses.includes(payload.status);
 
     const updatedOrder = await mongoLifecycle.runTransaction<{
       saved: Order;
       generatedDeliveryToken: string | undefined;
     }>(async (tx) => {
+      let nextRestockedFlag = Boolean(order.inventoryRestocked);
+
+      // Single-restock guarantee: Cancelled -> Refunded must NEVER restock stock a second time
       if (!wasRestocked && willRestock) {
+        const restockType =
+          payload.status === 'Returned' ? 'Customer Return' : 'Order Cancellation';
         for (const item of order.items) {
           const adj = await productRepository.atomicAdjustVariantStock(
             item.productId,
@@ -715,13 +1045,23 @@ export const orderService = {
                 sku: adj.variant.sku,
                 color: adj.variant.color,
                 size: adj.variant.size,
+                transactionType: restockType,
+                quantityAdded: item.quantity,
+                quantityDeducted: 0,
                 delta: item.quantity,
                 previousStock: adj.previousStock,
                 newStock: adj.newStock,
+                relatedOrderId: order.id,
+                relatedComboId: item.comboId,
                 reason: `Restocked (${payload.status}) ${order.orderNumber}`,
                 actor: admin.email,
                 createdAt: now,
               },
+              tx.session,
+            );
+            await purchaseLotRepository.restockLatestForVariant(
+              item.variantId,
+              item.quantity,
               tx.session,
             );
           }
@@ -729,6 +1069,7 @@ export const orderService = {
         if (order.couponCode) {
           await couponRepository.atomicDecrementUsage(order.couponCode, tx.session);
         }
+        nextRestockedFlag = true;
       } else if (wasRestocked && !willRestock) {
         for (const item of order.items) {
           const adj = await productRepository.atomicAdjustVariantStock(
@@ -747,13 +1088,23 @@ export const orderService = {
                 sku: adj.variant.sku,
                 color: adj.variant.color,
                 size: adj.variant.size,
+                transactionType: item.itemType === 'combo' ? 'Combo Sale' : 'Customer Sale',
+                quantityAdded: 0,
+                quantityDeducted: item.quantity,
                 delta: -item.quantity,
                 previousStock: adj.previousStock,
                 newStock: adj.newStock,
+                relatedOrderId: order.id,
+                relatedComboId: item.comboId,
                 reason: `Reopened (${payload.status}) ${order.orderNumber}`,
                 actor: admin.email,
                 createdAt: now,
               },
+              tx.session,
+            );
+            await purchaseLotRepository.allocateFifoForSale(
+              item.variantId,
+              item.quantity,
               tx.session,
             );
           }
@@ -761,24 +1112,39 @@ export const orderService = {
         if (order.couponCode) {
           await couponRepository.atomicIncrementUsage(order.couponCode, tx.session);
         }
+        nextRestockedFlag = false;
       }
 
       const nextPaymentStatus =
         payload.status === 'Refunded' ? 'Refunded' : order.paymentStatus;
+      const nextCourier = payload.courierName
+        ? payload.courierName.trim().slice(0, 80)
+        : order.courierName;
+      const nextTracking = payload.trackingCode
+        ? payload.trackingCode.trim().slice(0, 80)
+        : order.trackingCode;
 
-      const updatedHistory = [
-        ...order.statusHistory,
-        {
-          status: payload.status,
-          timestamp: now,
-          note: payload.note ? payload.note.slice(0, 200) : `Updated by ${admin.name}`,
-        },
-      ];
+      const noteText = payload.note ? payload.note.trim().slice(0, 240) : `Updated by ${admin.name}`;
+      const historyEntry = {
+        status: payload.status,
+        timestamp: now,
+        note: noteText,
+        adminEmail: admin.email,
+        adminName: admin.name,
+        adminRole: admin.role,
+        courierName: nextCourier,
+        trackingCode: nextTracking,
+        trackingUrl: safeTrackingUrl,
+      };
+
+      const updatedHistory = [...order.statusHistory, historyEntry];
 
       let generatedDeliveryToken: string | undefined;
       let tokenPatch: Partial<Order> = {};
       if (
-        ['Confirmed', 'Processing', 'Shipped'].includes(payload.status) &&
+        ['Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery'].includes(
+          payload.status,
+        ) &&
         !order.deliveryConfirmTokenHash
       ) {
         generatedDeliveryToken = crypto.randomBytes(32).toString('hex');
@@ -790,19 +1156,46 @@ export const orderService = {
         };
       }
 
+      const shippedAt =
+        ['Shipped', 'Out for Delivery'].includes(payload.status) && !order.shippedAt
+          ? now
+          : order.shippedAt;
+      const deliveredAt =
+        payload.status === 'Delivered' && !order.deliveredAt ? now : order.deliveredAt;
+
       const saved = (await orderRepository.updateById(
         order.id,
         {
           status: payload.status,
           paymentStatus: nextPaymentStatus,
-          courierName: payload.courierName ? payload.courierName.trim().slice(0, 80) : order.courierName,
-          trackingCode: payload.trackingCode ? payload.trackingCode.trim().slice(0, 80) : order.trackingCode,
+          courierName: nextCourier,
+          trackingCode: nextTracking,
+          trackingUrl: safeTrackingUrl,
+          estimatedDeliveryDate: safeEta,
+          internalNote:
+            payload.internalNote !== undefined
+              ? payload.internalNote.trim().slice(0, 1000)
+              : order.internalNote,
+          shippedAt,
+          deliveredAt,
+          inventoryRestocked: nextRestockedFlag,
           updatedAt: now,
           statusHistory: updatedHistory,
           ...tokenPatch,
         },
         tx.session,
       ))!;
+
+      await orderStatusHistoryRepository.record(
+        {
+          id: `osh-${crypto.randomUUID().slice(0, 8)}`,
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          previousStatus: order.status,
+          ...historyEntry,
+        },
+        tx.session,
+      );
 
       if (nextPaymentStatus !== order.paymentStatus) {
         await paymentRepository.updateStatusByOrderNumber(
@@ -819,9 +1212,17 @@ export const orderService = {
     const settings = await storeSettingsRepository.get();
     let emailDispatched: DispatchedEmailResult | null = null;
     if (
-      ['Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled', 'Returned', 'Refunded'].includes(
-        payload.status,
-      )
+      [
+        'Confirmed',
+        'Processing',
+        'Packed',
+        'Shipped',
+        'Out for Delivery',
+        'Delivered',
+        'Cancelled',
+        'Returned',
+        'Refunded',
+      ].includes(payload.status)
     ) {
       emailDispatched = await sendOrderStatusEmail(
         updatedOrder.saved,
@@ -834,13 +1235,11 @@ export const orderService = {
       const category: NotificationRecord['category'] =
         payload.status === 'Confirmed'
           ? 'Order Confirmation'
-          : payload.status === 'Shipped'
-            ? 'Shipping'
-            : payload.status === 'Delivered'
-              ? 'Delivery'
-              : payload.status === 'Refunded'
-                ? 'Payment'
-                : 'Shipping';
+          : payload.status === 'Delivered'
+            ? 'Delivery'
+            : payload.status === 'Refunded'
+              ? 'Payment'
+              : 'Shipping';
       await recordEmailNotification(category, emailDispatched);
     }
 
@@ -888,7 +1287,8 @@ export const orderService = {
           if (!refCheck.valid) {
             throw new HttpError(
               400,
-              refCheck.reason || 'A valid non-card transaction reference is required to verify digital payment.',
+              refCheck.reason ||
+                'A valid non-card transaction reference is required to verify digital payment.',
             );
           }
         }
@@ -959,10 +1359,14 @@ export const orderService = {
         updatedAt: now,
       }))!;
 
-      const payment = await paymentRepository.updateStatusByOrderNumber(order.orderNumber, nextStatus, {
-        verifiedBy: admin.email,
-        auditNote: rejectionNote,
-      });
+      const payment = await paymentRepository.updateStatusByOrderNumber(
+        order.orderNumber,
+        nextStatus,
+        {
+          verifiedBy: admin.email,
+          auditNote: rejectionNote,
+        },
+      );
 
       await auditLogRepository.record({
         id: `log-${crypto.randomUUID().slice(0, 8)}`,

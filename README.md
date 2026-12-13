@@ -24,7 +24,7 @@ server/
   routes/                     # Canonical /api/v1/* router, backward-compatible /api/* adapter, SEO routes
   middleware/                 # Auth/RBAC guards, strict DB readiness gate, Helmet/CORS/sanitization/rate-limit, error handler
   validators/                 # Centralized Zod request schemas
-  integrations/               # Firebase Admin SDK & Resend transactional email service
+  integrations/               # Cloudinary signed media uploads & Resend transactional email service
   jobs/                       # Bounded-retry background task runner
   utils/                      # Typed HTTP/503 errors, asyncHandler, formatters, safe sanitizers
   types/                      # Shared Express & repository TypeScript interfaces
@@ -45,7 +45,7 @@ scripts/
 
 Defined in `server/models/index.ts` with Mongoose validation, unique constraints, compound indexes, text search, soft-deletion fields, and TTL retention policies:
 
-1. `users` — Unique `email`, `firebaseUid` sparse index, `status`, `group`, `deletedAt`
+1. `users` — Unique `email`, `status`, `group`, `deletedAt`
 2. `products` — Unique `slug` & `sku`, compound `(categoryId, status, featured)`, full-text search index across `name`, `description`, `subcategory`, `brand`, `tags`
 3. `categories` — Unique `slug`, ordered `displayOrder`
 4. `subcategories` — Unique `(categoryId, slug)` (supports Women's 16 subcategories and Men's departments)
@@ -112,8 +112,8 @@ When migrating existing local development records (`data/brelvano-store.json`) t
 ## 5. Key API Endpoints & Health Verification
 
 - `GET /api/v1/health` (and legacy `GET /api/health`) — Public minimal health check (returns status, banner, API version, `requestId`; never leaks URIs, secrets, or internal IPs).
-- `GET /api/v1/admin/system-health` — Admin-only live diagnostics (`requireAdmin('analytics:read')`) executing a real server-side MongoDB ping plus replica-set transaction support, Firebase Auth/Storage, Resend Email, Redis, and Mobile API status.
-- `POST /api/v1/auth/firebase-session` — Exchanges a server-verified Firebase ID token for a Brelvano Bearer session.
+- `GET /api/v1/admin/system-health` — Admin-only live diagnostics (`requireAdmin('analytics:read')`) executing a real server-side MongoDB ping plus replica-set transaction support, MongoDB Auth/Sessions, Cloudinary Media Storage, Resend Email, Redis, and Mobile API status.
+- `PUT /api/v1/auth/change-password` — Authenticated customer password change with automatic session rotation.
 - `GET /api/v1/openapi.json` & `GET /api/v1/mobile/openapi.json` — Live OpenAPI 3.0.3 specification covering storefront, checkout, tracking, receipts, and mobile app endpoints.
 - `GET /api/v1/mobile/config` & `/api/v1/mobile/bootstrap` — Mobile client handshake, version enforcement, and absolute-URL catalog bootstrap.
 
@@ -132,15 +132,12 @@ When migrating existing local development records (`data/brelvano-store.json`) t
 
 ```bash
 npm run dev           # Start Express + Vite dev server on http://localhost:3000
-npm run build         # Compile production client bundle into dist/
+npm run build         # Compile production client bundle into dist/ and Vercel API bundle into api/index.cjs
 npm run start         # Start production Express server on port 3000
 npm run lint          # Run TypeScript type check (tsc --noEmit)
 npm run test          # Run full automated backend, repository, transaction, security & shared test suites
 npm run migrate:check # Safe read-only dry-run migration inventory check
 npm run migrate:run   # Execute idempotent $setOnInsert migration to MongoDB Atlas
-
-# Validate Firestore security rules syntax
-npx eslint firestore.rules
 
 # Verify live public health endpoint
 curl -s http://localhost:3000/api/v1/health

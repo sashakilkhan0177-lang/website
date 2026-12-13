@@ -4,9 +4,12 @@ import {
   ArrowLeft,
   BarChart3,
   Boxes,
+  Building2,
+  ClipboardList,
   FileSpreadsheet,
   FolderTree,
   Globe2,
+  Layers,
   LogOut,
   Megaphone,
   Menu,
@@ -18,6 +21,7 @@ import {
   Sparkles,
   Sun,
   Users,
+  Warehouse,
   X,
 } from 'lucide-react';
 import { apiFetch, setAdminToken } from '../../lib/api';
@@ -27,8 +31,11 @@ import { BrandMark } from '../BrandMark';
 import { AnnouncementManagerTab } from './AnnouncementManagerTab';
 import { BehaviorAnalyticsTab } from './BehaviorAnalyticsTab';
 import { CategoryManagementTab } from './CategoryManagementTab';
+import { ComboManagementTab } from './ComboManagementTab';
 import { ContactInfoTab } from './ContactInfoTab';
 import { CustomersMarketingTab } from './CustomersMarketingTab';
+import { InventoryLedgerTab } from './InventoryLedgerTab';
+import { InventoryOverviewTab } from './InventoryOverviewTab';
 import { OrdersInventoryTab } from './OrdersInventoryTab';
 import { OverviewTab } from './OverviewTab';
 import { PopupManagerTab } from './PopupManagerTab';
@@ -36,12 +43,17 @@ import { ProductsManagerTab } from './ProductsManagerTab';
 import { ReportsSettingsTab } from './ReportsSettingsTab';
 import { TrafficAnalyticsTab } from './TrafficAnalyticsTab';
 import { VariantAnalyticsTab } from './VariantAnalyticsTab';
+import { WholesalePurchaseTab } from './WholesalePurchaseTab';
 
 type AdminSection =
   | 'overview'
   | 'products'
+  | 'combos'
   | 'orders'
   | 'categories'
+  | 'wholesale'
+  | 'inventoryOverview'
+  | 'inventoryLedger'
   | 'contact'
   | 'announcements'
   | 'popups'
@@ -289,13 +301,19 @@ export function AdminPortal({
       case 'traffic':
       case 'behavior':
       case 'variants':
+      case 'inventoryOverview':
+      case 'inventoryLedger':
         return hasPermission(role, 'analytics:read');
       case 'products':
         return hasPermission(role, 'products:write');
+      case 'combos':
+        return hasPermission(role, 'combos:write');
       case 'categories':
         return hasPermission(role, 'categories:write');
       case 'orders':
         return hasPermission(role, 'orders:read');
+      case 'wholesale':
+        return hasPermission(role, 'wholesalers:read');
       case 'inventory':
         return hasPermission(role, 'inventory:write');
       case 'customers':
@@ -317,7 +335,11 @@ export function AdminPortal({
   const allNavItems: Array<{ id: AdminSection; label: string; icon: typeof BarChart3 }> = [
     { id: 'overview', label: 'Overview', icon: BarChart3 },
     { id: 'products', label: 'Product Management', icon: ShoppingBag },
+    { id: 'combos', label: 'Combo & Bundle Management', icon: Layers },
     { id: 'orders', label: 'Order Management', icon: Boxes },
+    { id: 'wholesale', label: 'Wholesale & Purchases', icon: Building2 },
+    { id: 'inventoryOverview', label: 'Inventory Overview', icon: Warehouse },
+    { id: 'inventoryLedger', label: 'Inventory Transaction History', icon: ClipboardList },
     { id: 'categories', label: 'Category Management', icon: FolderTree },
     { id: 'contact', label: 'Contact Information', icon: Phone },
     { id: 'announcements', label: 'Announcement Bar Management', icon: Megaphone },
@@ -327,7 +349,7 @@ export function AdminPortal({
     { id: 'traffic', label: 'Traffic Sources', icon: Globe2 },
     { id: 'behavior', label: 'Customer Behavior', icon: Activity },
     { id: 'variants', label: 'Color & Size Analytics', icon: Palette },
-    { id: 'inventory', label: 'Inventory', icon: Boxes },
+    { id: 'inventory', label: 'Quick Stock Adjust', icon: Boxes },
     { id: 'marketing', label: 'Marketing & Coupons', icon: Megaphone },
     { id: 'reviews', label: 'Reviews', icon: Activity },
     { id: 'reports', label: 'Reports & Export', icon: FileSpreadsheet },
@@ -482,12 +504,36 @@ export function AdminPortal({
               hideCategoriesTab
             />
           )}
+          {resolvedSection === 'combos' && (
+            <ComboManagementTab
+              products={adminProducts}
+              adminRole={admin.role}
+              onRefreshStorefront={handleRefreshAll}
+            />
+          )}
           {resolvedSection === 'categories' && (
             <CategoryManagementTab
               categories={adminCategories}
               products={adminProducts}
               onRefreshStorefront={handleRefreshAll}
             />
+          )}
+          {resolvedSection === 'wholesale' && (
+            <WholesalePurchaseTab
+              products={adminProducts}
+              adminRole={admin.role}
+              onRefreshStorefront={handleRefreshAll}
+            />
+          )}
+          {resolvedSection === 'inventoryOverview' && (
+            <InventoryOverviewTab
+              products={adminProducts}
+              adminRole={admin.role}
+              onRefreshStorefront={handleRefreshAll}
+            />
+          )}
+          {resolvedSection === 'inventoryLedger' && (
+            <InventoryLedgerTab products={adminProducts} />
           )}
           {resolvedSection === 'contact' && (
             <ContactInfoTab onRefreshStorefront={handleRefreshAll} />

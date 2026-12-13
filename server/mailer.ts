@@ -469,7 +469,8 @@ export async function sendOrderStatusEmail(
   options?: MailerRuntimeOptions & { deliveryConfirmToken?: string },
 ): Promise<DispatchedEmailResult> {
   const tokenQuery =
-    options?.deliveryConfirmToken && ['Confirmed', 'Processing', 'Shipped'].includes(status)
+    options?.deliveryConfirmToken &&
+    ['Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery'].includes(status)
       ? `&token=${encodeURIComponent(options.deliveryConfirmToken)}`
       : '';
   const trackUrl = `${baseUrl}/track-order?order=${encodeURIComponent(order.orderNumber)}${tokenQuery}`;
@@ -575,7 +576,7 @@ export async function sendOrderStatusEmail(
       subject,
       textBody: textLines.join('\n'),
       htmlBody,
-      tag: `order_status_${status.toLowerCase()}`,
+      tag: `order_status_${status.toLowerCase().replace(/\s+/g, '_')}`,
       settings,
     },
     options,

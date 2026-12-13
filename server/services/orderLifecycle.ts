@@ -5,11 +5,13 @@
 import type { OrderStatus, PaymentMethod, PaymentStatus } from '../../src/shared/types';
 
 const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
-  New: ['New', 'Pending', 'Confirmed', 'Processing', 'Cancelled'],
-  Pending: ['Pending', 'Confirmed', 'Processing', 'Cancelled'],
-  Confirmed: ['Confirmed', 'Processing', 'Shipped', 'Cancelled'],
-  Processing: ['Processing', 'Shipped', 'Delivered', 'Cancelled'],
-  Shipped: ['Shipped', 'Delivered', 'Returned'],
+  New: ['New', 'Pending', 'Confirmed', 'Processing', 'Packed', 'Cancelled'],
+  Pending: ['Pending', 'Confirmed', 'Processing', 'Packed', 'Cancelled'],
+  Confirmed: ['Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Cancelled'],
+  Processing: ['Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'],
+  Packed: ['Packed', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'],
+  Shipped: ['Shipped', 'Out for Delivery', 'Delivered', 'Returned'],
+  'Out for Delivery': ['Out for Delivery', 'Delivered', 'Returned'],
   Delivered: ['Delivered', 'Returned', 'Refunded'],
   Cancelled: ['Cancelled', 'Refunded'],
   Returned: ['Returned', 'Refunded'],

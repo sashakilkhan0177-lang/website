@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Check, Star } from 'lucide-react';
+import { ArrowRight, Check, Layers, ShoppingBag, Star } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import type { Campaign, Category, Product, Review, StoreSettings } from '../../shared/types';
+import { formatBDT } from '../../shared/commerce';
+import { computeComboAvailableQuantity, computeComboPricing } from '../../shared/erp';
+import type { Campaign, Category, Combo, Product, Review, StoreSettings } from '../../shared/types';
 import { BrandMark } from '../BrandMark';
 import { SafeImage } from '../SafeImage';
+import { ComboDetailModal } from './ComboDetailModal';
 import { ProductCard } from './ProductCard';
 
 interface HomePageProps {
   categories: Category[];
   products: Product[];
+  combos?: Combo[];
   reviews: Review[];
   campaigns: Campaign[];
   settings: StoreSettings;
@@ -17,6 +21,7 @@ interface HomePageProps {
   onNavigate: (path: string) => void;
   onToggleWishlist: (product: Product) => void;
   onQuickAdd: (product: Product) => void;
+  onAddComboToCart?: (combo: Combo, quantity: number, openDrawer?: boolean) => void;
 }
 
 type CollectionTab = 'featured' | 'new' | 'bestsellers' | 'trending' | 'offers';
@@ -24,6 +29,7 @@ type CollectionTab = 'featured' | 'new' | 'bestsellers' | 'trending' | 'offers';
 export function HomePage({
   categories,
   products,
+  combos = [],
   reviews,
   campaigns,
   settings,
@@ -32,8 +38,10 @@ export function HomePage({
   onNavigate,
   onToggleWishlist,
   onQuickAdd,
+  onAddComboToCart,
 }: HomePageProps) {
   const [activeTab, setActiveTab] = useState<CollectionTab>('featured');
+  const [selectedCombo, setSelectedCombo] = useState<Combo | null>(null);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterMsg, setNewsletterMsg] = useState('');
   const [newsletterError, setNewsletterError] = useState('');
@@ -245,6 +253,138 @@ export function HomePage({
         </div>
       </section>
 
+      {/* Curated Combo Offers & Bundle Editions */}
+      {combos.length > 0 && (
+        <section id="combo-offers" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 border-t border-white/10">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div>
+              <p className="text-xs text-[#C5A059] tracking-widest uppercase">
+                Curated Sets · Bundle Savings
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-white mt-1">
+                Combo Offers
+              </h2>
+            </div>
+            <p className="text-xs text-neutral-400">
+              Live component stock verified in real time.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
+            {combos.map((combo) => {
+              const availableQty =
+                typeof combo.availableQuantity === 'number'
+                  ? combo.availableQuantity
+                  : computeComboAvailableQuantity(combo, products);
+              const pricing = computeComboPricing(combo.regularPrice, combo.discountedPrice);
+              const outOfStock = availableQty <= 0;
+
+              return (
+                <article
+                  key={combo.id}
+                  className="group bg-[#141414] border border-white/10 hover:border-[#D4AF37]/60 rounded-sm overflow-hidden transition-colors flex flex-col sm:flex-row"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCombo(combo)}
+                    aria-label={`Inspect bundle ${combo.name}`}
+                    className="sm:w-52 aspect-[4/3] sm:aspect-auto bg-[#1C1C1C] relative overflow-hidden shrink-0 text-left"
+                  >
+                    <SafeImage
+                      src={combo.image}
+                      alt={combo.name}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    />
+                    {pricing.discountPercentage > 0 && (
+                      <span className="absolute top-3 left-3 bg-[#D4AF37] text-[#0B0B0B] text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-sm">
+                        Save {pricing.discountPercentage}%
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="flex-1 p-5 flex flex-col justify-between gap-4 min-w-0">
+                    <div>
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-[#C5A059] uppercase tracking-wider">
+                        <span className="inline-flex items-center gap-1">
+                          <Layers className="w-3.5 h-3.5" />
+                          <span>{combo.items.reduce((s, i) => s + i.quantity, 0)}-Piece Set</span>
+                        </span>
+                        <span className={outOfStock ? 'text-red-400' : 'text-emerald-400'}>
+                          {outOfStock ? 'Out of Stock' : `${availableQty} Sets Ready`}
+                        </span>
+                      </div>
+
+                      <h3 className="mt-1.5 font-display text-lg font-semibold text-white">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCombo(combo)}
+                          className="text-left hover:text-[#D4AF37] transition-colors"
+                        >
+                          {combo.name}
+                        </button>
+                      </h3>
+
+                      <p className="mt-1.5 text-xs text-neutral-400 line-clamp-2">
+                        {combo.description}
+                      </p>
+
+                      <ul className="mt-3 space-y-1 text-xs text-neutral-300">
+                        {combo.items.slice(0, 3).map((item, idx) => {
+                          const p = products.find((pr) => pr.id === item.productId);
+                          const v = p?.variants.find((vr) => vr.id === item.variantId);
+                          return (
+                            <li key={`${item.variantId}-${idx}`} className="truncate text-neutral-300">
+                              <span className="text-[#D4AF37]">·</span> {p?.name || item.productName || 'Item'}{' '}
+                              <span className="text-neutral-500">
+                                ({v ? `${v.color}/${v.size}` : item.variantLabel || 'Std'}) ×{item.quantity}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+
+                    <div className="pt-3 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-mono text-base font-semibold text-[#D4AF37] tabular-nums">
+                          {formatBDT(combo.discountedPrice)}
+                        </span>
+                        {combo.regularPrice > combo.discountedPrice && (
+                          <span className="font-mono text-xs text-neutral-500 line-through tabular-nums">
+                            {formatBDT(combo.regularPrice)}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCombo(combo)}
+                          className="px-3 py-1.5 border border-white/15 hover:border-[#D4AF37] text-xs text-neutral-200 rounded-sm transition-colors"
+                        >
+                          View Details
+                        </button>
+                        {onAddComboToCart && (
+                          <button
+                            type="button"
+                            disabled={outOfStock}
+                            onClick={() => onAddComboToCart(combo, 1, true)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#D4AF37] hover:bg-[#C5A059] disabled:bg-neutral-800 disabled:text-neutral-500 text-[#0B0B0B] text-xs font-semibold rounded-sm transition-colors"
+                          >
+                            <ShoppingBag className="w-3.5 h-3.5" />
+                            <span>Add Bundle</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Promotional Campaign Feature */}
       {activeBanner && (
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -367,6 +507,16 @@ export function HomePage({
           {newsletterError && <p className="mt-3 text-xs text-red-400">{newsletterError}</p>}
         </div>
       </section>
+
+      <ComboDetailModal
+        combo={selectedCombo}
+        products={products}
+        onClose={() => setSelectedCombo(null)}
+        onAddCombo={(combo, qty) => {
+          onAddComboToCart?.(combo, qty, true);
+        }}
+        onOpenProduct={(slug) => onNavigate(`/product/${slug}`)}
+      />
     </main>
   );
 }

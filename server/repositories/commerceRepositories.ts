@@ -694,6 +694,52 @@ export const inventoryTransactionRepository = {
     return db.devState.inventoryAdjustments.slice(0, limit);
   },
 
+  async findAll(options: {
+    productId?: string;
+    variantId?: string;
+    transactionType?: string;
+    from?: string;
+    to?: string;
+    limit?: number;
+  } = {}): Promise<InventoryAdjustment[]> {
+    const mode = assertDatabaseAvailable();
+    if (mode === 'mongodb') {
+      const filter: Record<string, unknown> = {};
+      if (options.productId) filter.productId = options.productId;
+      if (options.variantId) filter.variantId = options.variantId;
+      if (options.transactionType && options.transactionType !== 'all') {
+        filter.transactionType = options.transactionType;
+      }
+      if (options.from || options.to) {
+        const range: Record<string, unknown> = {};
+        if (options.from) range.$gte = new Date(options.from);
+        if (options.to) range.$lte = new Date(options.to);
+        filter.createdAt = range;
+      }
+      let q = InventoryTransactionModel.find(filter).sort({ createdAt: -1 });
+      if (options.limit) q = q.limit(options.limit);
+      const docs = await q.lean();
+      return docs.map((d) => stripMongoInternal<InventoryAdjustment>(d));
+    }
+
+    let list = [...db.devState.inventoryAdjustments];
+    if (options.productId) list = list.filter((t) => t.productId === options.productId);
+    if (options.variantId) list = list.filter((t) => t.variantId === options.variantId);
+    if (options.transactionType && options.transactionType !== 'all') {
+      list = list.filter((t) => t.transactionType === options.transactionType);
+    }
+    if (options.from) {
+      const fromMs = new Date(options.from).getTime();
+      if (Number.isFinite(fromMs)) list = list.filter((t) => new Date(t.createdAt).getTime() >= fromMs);
+    }
+    if (options.to) {
+      const toMs = new Date(options.to).getTime();
+      if (Number.isFinite(toMs)) list = list.filter((t) => new Date(t.createdAt).getTime() <= toMs);
+    }
+    list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return options.limit ? list.slice(0, options.limit) : list;
+  },
+
   async record(adj: InventoryAdjustment, session?: ClientSession): Promise<InventoryAdjustment> {
     const mode = assertDatabaseAvailable();
     if (mode === 'mongodb') {

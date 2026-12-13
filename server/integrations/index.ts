@@ -1,12 +1,15 @@
 /**
  * External Integrations Facade (`server/integrations/index.ts`)
- * Consolidates Firebase Admin, Resend Email Mailer, and Payment Gateway readiness checks.
+ * Consolidates Cloudinary Media Storage, Resend Email Mailer, and Payment Gateway readiness checks.
  */
 export {
-  getFirebaseAdminStatus,
-  verifyFirebaseIdToken,
-  type VerifiedFirebaseUser,
-} from '../services/firebaseAdmin';
+  createCloudinarySignature,
+  deleteCloudinaryImage,
+  getCloudinaryStatus,
+  isCloudinaryConfigured,
+  uploadImageToCloudinary,
+  type CloudinaryUploadResult,
+} from './cloudinary';
 
 export {
   resolveResendSender,

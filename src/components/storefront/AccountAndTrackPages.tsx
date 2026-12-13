@@ -1,17 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { User as FirebaseUser } from 'firebase/auth';
-import { CheckCircle2, Download, Heart, Lock, LogOut, Mail, MapPin, Package, Plus, ReceiptText, Search, Star, Trash2, Truck } from 'lucide-react';
-import {
-  fetchFirebaseUserOrders,
-  loginWithEmailFirebase,
-  registerWithEmailFirebase,
-  sendPasswordResetFirebase,
-  sendVerificationEmailFirebase,
-  signInWithGoogleFirebase,
-  signOutFirebase,
-  syncUserAddressesToFirestore,
-  type FirebaseSyncedOrderSummary,
-} from '../../../config/firebase';
+import { CheckCircle2, Download, Heart, KeyRound, Lock, LogOut, Mail, MapPin, Package, Plus, ReceiptText, Search, Star, Trash2, Truck } from 'lucide-react';
 import { apiFetch, setCustomerToken } from '../../lib/api';
 import { BANGLADESH_DISTRICTS, formatBDT } from '../../shared/commerce';
 import { downloadVirtualReceipt, type VirtualReceiptInput } from '../../shared/receipt';
@@ -48,6 +36,11 @@ interface TrackedOrderSummary {
   deliveryZone: string;
   courierName: string;
   trackingCode: string;
+  trackingUrl?: string;
+  estimatedDeliveryDate?: string;
+  shippedAt?: string;
+  deliveredAt?: string;
+  customerNote?: string;
   paymentMethod: string;
   paymentStatus: string;
   subtotal: number;
@@ -56,6 +49,7 @@ interface TrackedOrderSummary {
   totalAmount: number;
   destination: string;
   items: Order['items'];
+  comboDetails?: Order['comboDetails'];
   statusHistory: Order['statusHistory'];
   canConfirmDelivery?: boolean;
   canRateAndReview?: boolean;
@@ -63,7 +57,7 @@ interface TrackedOrderSummary {
   deliveryEmail?: DeliveryEmailInfo | null;
 }
 
-const TIMELINE_STEPS = ['New', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
+const TIMELINE_STEPS = ['New', 'Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered'];
 
 export function TrackOrderPage({
   initialOrderNumber = '',
@@ -222,7 +216,10 @@ export function TrackOrderPage({
 
   const activeIdx = result ? TIMELINE_STEPS.indexOf(result.status) : -1;
   const isOrderAccepted =
-    result && ['Confirmed', 'Processing', 'Shipped', 'Delivered'].includes(result.status);
+    result &&
+    ['Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered'].includes(
+      result.status,
+    );
   const isDelivered = result?.status === 'Delivered';
 
   return (
@@ -284,6 +281,7 @@ export function TrackOrderPage({
           paymentMethod: result.paymentMethod,
           paymentStatus: result.paymentStatus,
           items: result.items,
+          comboDetails: result.comboDetails,
           subtotal: result.subtotal,
           discountAmount: result.discountAmount,
           deliveryCharge: result.deliveryCharge,
@@ -326,7 +324,7 @@ export function TrackOrderPage({
               This order is currently marked as <strong className="text-white">{result.status}</strong>. Contact Brelvano concierge for assistance.
             </div>
           ) : (
-            <div className="grid grid-cols-5 gap-1 sm:gap-2">
+            <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5 sm:gap-2">
               {TIMELINE_STEPS.map((step, idx) => {
                 const effectiveIdx = result.status === 'Pending' ? 0 : activeIdx;
                 const reached = effectiveIdx >= idx;
@@ -338,7 +336,7 @@ export function TrackOrderPage({
                       }`}
                     />
                     <span
-                      className={`text-[10px] sm:text-xs truncate block ${
+                      className={`text-[10px] sm:text-[11px] leading-tight block ${
                         reached ? 'text-white font-medium' : 'text-neutral-500'
                       }`}
                     >
@@ -360,7 +358,18 @@ export function TrackOrderPage({
             </div>
             <div>
               <p className="text-neutral-500">Tracking Code</p>
-              <p className="font-mono text-white mt-1">{result.trackingCode}</p>
+              {result.trackingUrl ? (
+                <a
+                  href={result.trackingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-[#D4AF37] hover:underline mt-1 inline-block"
+                >
+                  {result.trackingCode} ↗
+                </a>
+              ) : (
+                <p className="font-mono text-white mt-1">{result.trackingCode}</p>
+              )}
             </div>
             <div>
               <p className="text-neutral-500">Destination</p>
@@ -374,14 +383,60 @@ export function TrackOrderPage({
             </div>
           </div>
 
+          {(result.estimatedDeliveryDate || result.shippedAt || result.deliveredAt || result.customerNote) && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-[#0B0B0B] border border-white/10 p-4 rounded-sm text-xs">
+              {result.estimatedDeliveryDate && (
+                <div>
+                  <p className="text-neutral-500">Estimated Delivery</p>
+                  <p className="text-white mt-0.5 font-mono">{result.estimatedDeliveryDate}</p>
+                </div>
+              )}
+              {result.shippedAt && (
+                <div>
+                  <p className="text-neutral-500">Shipped On</p>
+                  <p className="text-white mt-0.5">{new Date(result.shippedAt).toLocaleString()}</p>
+                </div>
+              )}
+              {result.deliveredAt && (
+                <div>
+                  <p className="text-neutral-500">Delivered On</p>
+                  <p className="text-emerald-400 mt-0.5">{new Date(result.deliveredAt).toLocaleString()}</p>
+                </div>
+              )}
+              {result.customerNote && (
+                <div className="sm:col-span-3">
+                  <p className="text-neutral-500">Delivery Note</p>
+                  <p className="text-neutral-200 mt-0.5">{result.customerNote}</p>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="border-t border-white/10 pt-5 space-y-3">
             <h3 className="text-xs text-[#C5A059] uppercase tracking-wider">Items</h3>
-            {result.items.map((i) => (
-              <div key={i.variantId} className="flex items-center justify-between text-sm">
-                <span className="text-neutral-200">
-                  {i.productName} ({i.color} / {i.size}) × {i.quantity}
-                </span>
-                <span className="font-mono text-white tabular-nums">{formatBDT(i.lineTotal)}</span>
+            {result.items
+              .filter((i) => i.itemType !== 'combo')
+              .map((i) => (
+                <div key={i.variantId} className="flex items-center justify-between text-sm">
+                  <span className="text-neutral-200">
+                    {i.productName} ({i.color} / {i.size}) × {i.quantity}
+                  </span>
+                  <span className="font-mono text-white tabular-nums">{formatBDT(i.lineTotal)}</span>
+                </div>
+              ))}
+            {(result.comboDetails || []).map((combo) => (
+              <div key={combo.comboId} className="flex items-start justify-between gap-4 text-sm">
+                <div>
+                  <span className="text-neutral-200">
+                    <span className="text-[#D4AF37] font-medium">[Bundle]</span> {combo.comboName} × {combo.quantity}
+                  </span>
+                  <p className="text-[11px] text-neutral-400">
+                    {combo.components
+                      .map((c) => `${c.productName} (${c.color}/${c.size}) ×${c.totalQuantity}`)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <span className="font-mono text-white tabular-nums shrink-0">{formatBDT(combo.lineTotal)}</span>
               </div>
             ))}
             <div className="pt-3 border-t border-white/10 flex justify-between text-sm font-semibold text-white">
@@ -670,7 +725,6 @@ export function TrackOrderPage({
 
 interface AccountPageProps {
   customer: PublicCustomer | null;
-  firebaseUser?: FirebaseUser | null;
   products: Product[];
   wishlistIds: string[];
   settings: StoreSettings;
@@ -682,7 +736,6 @@ interface AccountPageProps {
 
 export function AccountPage({
   customer,
-  firebaseUser = null,
   products,
   wishlistIds,
   settings,
@@ -707,12 +760,8 @@ export function AccountPage({
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
-  const [cloudOrders, setCloudOrders] = useState<FirebaseSyncedOrderSummary[]>([]);
   const [activeReceipt, setActiveReceipt] = useState<VirtualReceiptInput | null>(null);
-  const [verifyMsg, setVerifyMsg] = useState('');
-  const [sendingVerify, setSendingVerify] = useState(false);
 
   // Saved shipping address form state
   const [showAddrForm, setShowAddrForm] = useState(false);
@@ -725,6 +774,12 @@ export function AccountPage({
   const [addrMsg, setAddrMsg] = useState('');
   const [savingAddr, setSavingAddr] = useState(false);
 
+  // Change password state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwLoading, setPwLoading] = useState(false);
+  const [pwMsg, setPwMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   useEffect(() => {
     if (customer) {
       apiFetch<{ user: PublicCustomer; orders: Order[] }>('/api/auth/me', { auth: 'customer' })
@@ -734,16 +789,6 @@ export function AccountPage({
       setOrders([]);
     }
   }, [customer]);
-
-  useEffect(() => {
-    if (firebaseUser) {
-      fetchFirebaseUserOrders(firebaseUser)
-        .then((list) => setCloudOrders(list))
-        .catch(() => setCloudOrders([]));
-    } else {
-      setCloudOrders([]);
-    }
-  }, [firebaseUser]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -756,8 +801,6 @@ export function AccountPage({
           method: 'POST',
           body: JSON.stringify({ email, password }),
         });
-        // Opportunistically mirror sign-in with Firebase Auth if Email/Password provider is enabled
-        await loginWithEmailFirebase(email, password).catch(() => {});
         setCustomerToken(res.token);
         setPassword('');
         onAuthChange(res.user);
@@ -766,7 +809,6 @@ export function AccountPage({
           method: 'POST',
           body: JSON.stringify({ name, email, phone, password }),
         });
-        await registerWithEmailFirebase(email, password, name).catch(() => {});
         setCustomerToken(res.token);
         setPassword('');
         onAuthChange(res.user);
@@ -787,27 +829,12 @@ export function AccountPage({
           method: 'POST',
           body: JSON.stringify({ email }),
         });
-        await sendPasswordResetFirebase(email).catch(() => false);
         setMessage(res.message);
       }
     } catch (err) {
       setError((err as Error).message);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleResendVerification = async () => {
-    if (!firebaseUser) return;
-    setSendingVerify(true);
-    setVerifyMsg('');
-    try {
-      await sendVerificationEmailFirebase(firebaseUser);
-      setVerifyMsg('Verification email sent. Check your inbox and reload once verified.');
-    } catch (err) {
-      setVerifyMsg((err as Error).message || 'Could not send verification email right now.');
-    } finally {
-      setSendingVerify(false);
     }
   };
 
@@ -823,9 +850,6 @@ export function AccountPage({
         });
         onAuthChange(res.user);
       }
-      if (firebaseUser) {
-        await syncUserAddressesToFirestore(firebaseUser, nextAddresses, customer?.phone).catch(() => {});
-      }
       setAddrMsg('Saved addresses updated.');
     } catch (err) {
       setAddrMsg((err as Error).message);
@@ -837,9 +861,9 @@ export function AccountPage({
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     const nextEntry: ShippingAddress = {
-      fullName: addrName.trim() || customer?.name || firebaseUser?.displayName || 'Client',
+      fullName: addrName.trim() || customer?.name || 'Client',
       phone: addrPhone.trim() || customer?.phone || '',
-      email: customer?.email || firebaseUser?.email || '',
+      email: customer?.email || '',
       district: addrDistrict,
       area: addrArea,
       streetAddress: addrStreet.trim(),
@@ -856,23 +880,33 @@ export function AccountPage({
     await saveAddressesList(nextList);
   };
 
-  const handleGoogleSignIn = async () => {
-    setError('');
-    setMessage('');
-    setGoogleLoading(true);
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwMsg(null);
+    setPwLoading(true);
     try {
-      await signInWithGoogleFirebase();
-      setMessage('Signed in with Google (Firebase Cloud Sync active).');
+      const res = await apiFetch<{ token: string; user: PublicCustomer; message: string }>(
+        '/api/auth/change-password',
+        {
+          method: 'PUT',
+          auth: 'customer',
+          body: JSON.stringify({ currentPassword, newPassword }),
+        },
+      );
+      setCustomerToken(res.token);
+      onAuthChange(res.user);
+      setCurrentPassword('');
+      setNewPassword('');
+      setPwMsg({ type: 'ok', text: res.message || 'Password updated successfully.' });
     } catch (err) {
-      setError((err as Error).message);
+      setPwMsg({ type: 'err', text: (err as Error).message });
     } finally {
-      setGoogleLoading(false);
+      setPwLoading(false);
     }
   };
 
   const handleLogout = async () => {
     await apiFetch('/api/auth/logout', { method: 'POST', auth: 'customer' }).catch(() => {});
-    await signOutFirebase().catch(() => {});
     setCustomerToken(null);
     setMode('login');
     setPassword('');
@@ -882,11 +916,11 @@ export function AccountPage({
   };
 
   const wishlistedProducts = products.filter((p) => wishlistIds.includes(p.id));
-  const isSignedInAny = Boolean(customer || firebaseUser);
+  const isSignedIn = Boolean(customer);
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 pb-20">
-      {!isSignedInAny ? (
+      {!isSignedIn ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-5 bg-[#141414] border border-white/10 p-8 rounded-sm">
             <div className="flex items-center gap-4 border-b border-white/10 pb-4 mb-6 text-sm">
@@ -1029,23 +1063,6 @@ export function AccountPage({
                         ? 'Update Password'
                         : 'Send Recovery Instructions'}
               </button>
-
-              <div className="flex items-center gap-3 py-1">
-                <div className="flex-1 border-t border-white/10" />
-                <span className="text-[11px] text-neutral-500 whitespace-nowrap">
-                  or continue with Firebase
-                </span>
-                <div className="flex-1 border-t border-white/10" />
-              </div>
-
-              <button
-                type="button"
-                disabled={googleLoading}
-                onClick={handleGoogleSignIn}
-                className="w-full py-2.5 bg-[#0B0B0B] hover:border-[#D4AF37] border border-white/15 text-xs font-medium text-white rounded-sm transition-colors disabled:opacity-50"
-              >
-                {googleLoading ? 'Connecting Google...' : 'Continue with Google (Firebase Cloud Sync)'}
-              </button>
             </form>
           </div>
 
@@ -1102,19 +1119,14 @@ export function AccountPage({
           <div className="flex flex-wrap items-center justify-between gap-4 pb-6 border-b border-white/10">
             <div>
               <p className="text-xs text-[#C5A059] uppercase tracking-widest">
-                {customer ? `${customer.group} Member` : 'Firebase Cloud Member'}
+                {`${customer?.group || 'Standard'} Member`}
               </p>
               <h1 className="font-display text-3xl font-semibold text-white mt-1">
-                {customer?.name || firebaseUser?.displayName || 'Brelvano Client'}
+                {customer?.name || 'Brelvano Client'}
               </h1>
               <p className="text-xs text-neutral-400 mt-1">
-                {customer?.email || firebaseUser?.email}
+                {customer?.email}
                 {customer?.phone ? ` · ${customer.phone}` : ''}
-                {firebaseUser
-                  ? firebaseUser.emailVerified
-                    ? ' · Firebase Cloud Verified'
-                    : ' · Email Verification Pending'
-                  : ''}
               </p>
             </div>
             <button
@@ -1127,55 +1139,16 @@ export function AccountPage({
             </button>
           </div>
 
-          {firebaseUser && !firebaseUser.emailVerified && (
-            <div className="bg-[#141414] border border-[#D4AF37]/40 p-4 rounded-sm flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-neutral-300">
-                <p className="font-medium text-white">Verify your email to enable Firebase Cloud Sync</p>
-                <p className="text-neutral-400 mt-0.5">
-                  We sent a verification link to {firebaseUser.email}. {verifyMsg}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={sendingVerify}
-                onClick={handleResendVerification}
-                className="px-4 py-2 bg-[#D4AF37] hover:bg-[#C5A059] text-[#0B0B0B] text-xs font-semibold rounded-sm disabled:opacity-50"
-              >
-                {sendingVerify ? 'Sending...' : 'Resend Verification Email'}
-              </button>
-            </div>
-          )}
-
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-7 space-y-4">
               <h2 className="font-display text-lg font-semibold text-white flex items-center gap-2">
                 <Package className="w-4 h-4 text-[#D4AF37]" />
-                <span>Order History ({orders.length || cloudOrders.length})</span>
+                <span>Order History ({orders.length})</span>
               </h2>
-              {orders.length === 0 && cloudOrders.length === 0 ? (
+              {orders.length === 0 ? (
                 <div className="bg-[#141414] border border-white/10 p-6 rounded-sm text-sm text-neutral-400">
                   No orders yet. Explore the catalog to place your first order.
                 </div>
-              ) : orders.length === 0 ? (
-                cloudOrders.map((co) => (
-                  <div key={co.orderNumber} className="bg-[#141414] border border-white/10 p-5 rounded-sm space-y-3">
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="font-mono text-[#D4AF37] font-semibold">{co.orderNumber}</span>
-                      <span className="text-neutral-300">{co.status}</span>
-                    </div>
-                    <div className="text-xs text-neutral-400 flex flex-wrap justify-between gap-2">
-                      <span>{co.itemCount} item(s) · {co.paymentMethod} · Firestore Synced</span>
-                      <span className="font-mono text-white font-semibold">{formatBDT(co.totalAmount)}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(`/track-order?order=${co.orderNumber}`)}
-                      className="text-xs text-[#D4AF37] hover:underline"
-                    >
-                      View Tracking Timeline &amp; Rating
-                    </button>
-                  </div>
-                ))
               ) : (
                 orders.map((o) => (
                   <div key={o.id} className="bg-[#141414] border border-white/10 p-5 rounded-sm space-y-3">
@@ -1220,6 +1193,7 @@ export function AccountPage({
                             paymentStatus: o.paymentStatus,
                             paymentReference: o.paymentReference,
                             items: o.items,
+                            comboDetails: o.comboDetails,
                             subtotal: o.subtotal,
                             discountAmount: o.discountAmount,
                             couponCode: o.couponCode,
@@ -1259,6 +1233,7 @@ export function AccountPage({
                               paymentStatus: o.paymentStatus,
                               paymentReference: o.paymentReference,
                               items: o.items,
+                              comboDetails: o.comboDetails,
                               subtotal: o.subtotal,
                               discountAmount: o.discountAmount,
                               couponCode: o.couponCode,
@@ -1273,7 +1248,7 @@ export function AccountPage({
                         <Download className="w-3 h-3" />
                         <span>Download</span>
                       </button>
-                      {['Confirmed', 'Processing', 'Shipped'].includes(o.status) && (
+                      {['Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery'].includes(o.status) && (
                         <button
                           type="button"
                           onClick={() => onNavigate(`/track-order?order=${o.orderNumber}#rate-order`)}
@@ -1472,6 +1447,56 @@ export function AccountPage({
                       </div>
                     ))
                   )}
+
+                  {/* Change Password */}
+                  <form
+                    onSubmit={handleChangePassword}
+                    className="bg-[#141414] border border-white/10 p-4 rounded-sm space-y-3 mt-6"
+                  >
+                    <h3 className="font-display text-sm font-semibold text-white flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-[#D4AF37]" />
+                      <span>Account Security · Change Password</span>
+                    </h3>
+                    <div>
+                      <label htmlFor="acc-cur-pw" className="block text-[11px] text-neutral-400 mb-1">
+                        Current Password
+                      </label>
+                      <input
+                        id="acc-cur-pw"
+                        type="password"
+                        required
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        className="w-full bg-[#0B0B0B] border border-white/15 focus:border-[#D4AF37] px-3 py-2 text-xs text-white rounded-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="acc-new-pw" className="block text-[11px] text-neutral-400 mb-1">
+                        New Password (min 6 chars)
+                      </label>
+                      <input
+                        id="acc-new-pw"
+                        type="password"
+                        required
+                        minLength={6}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        className="w-full bg-[#0B0B0B] border border-white/15 focus:border-[#D4AF37] px-3 py-2 text-xs text-white rounded-sm"
+                      />
+                    </div>
+                    {pwMsg && (
+                      <p className={`text-xs ${pwMsg.type === 'ok' ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {pwMsg.text}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={pwLoading}
+                      className="w-full py-2 bg-[#D4AF37] hover:bg-[#C5A059] text-[#0B0B0B] text-xs font-semibold rounded-sm disabled:opacity-50"
+                    >
+                      {pwLoading ? 'Updating Password...' : 'Update Password'}
+                    </button>
+                  </form>
                 </div>
               )}
             </div>

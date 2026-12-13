@@ -1,5 +1,5 @@
 import { formatBDT } from './commerce';
-import type { OrderItem, StoreSettings } from './types';
+import type { OrderComboSummary, OrderItem, StoreSettings } from './types';
 
 export interface VirtualReceiptInput {
   orderNumber: string;
@@ -16,6 +16,7 @@ export interface VirtualReceiptInput {
   paymentStatus: string;
   paymentReference?: string;
   items: OrderItem[];
+  comboDetails?: OrderComboSummary[];
   subtotal: number;
   discountAmount: number;
   couponCode?: string | null;
@@ -70,9 +71,28 @@ export function renderVirtualReceiptHtml(
   const safeStorePhone = escapeReceiptHtml(settings.storePhone);
   const safeStoreAddress = escapeReceiptHtml(settings.storeAddress);
 
-  const itemRows = receipt.items
+  const regularItems = receipt.items.filter((i) => i.itemType !== 'combo');
+  const comboRows = (receipt.comboDetails || [])
     .map(
-      (item) => `
+      (combo) => `
+      <tr>
+        <td style="padding:12px 10px;border-bottom:1px solid #262626;color:#f5f5f5;">
+          <div style="font-weight:600;font-size:13px;">[Bundle] ${escapeReceiptHtml(combo.comboName)}</div>
+          <div style="font-size:11px;color:#a3a3a3;margin-top:2px;">${combo.components
+            .map((c) => `${escapeReceiptHtml(c.productName)} (${escapeReceiptHtml(c.color)}/${escapeReceiptHtml(c.size)}) ×${c.totalQuantity}`)
+            .join(' · ')}</div>
+        </td>
+        <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:center;font-family:monospace;color:#e5e5e5;">${Number(combo.quantity) || 1}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:right;font-family:monospace;color:#d4d4d4;">${escapeReceiptHtml(formatBDT(combo.discountedPrice))}</td>
+        <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:right;font-family:monospace;font-weight:600;color:#ffffff;">${escapeReceiptHtml(formatBDT(combo.lineTotal))}</td>
+      </tr>`,
+    )
+    .join('');
+
+  const itemRows =
+    regularItems
+      .map(
+        (item) => `
       <tr>
         <td style="padding:12px 10px;border-bottom:1px solid #262626;color:#f5f5f5;">
           <div style="font-weight:600;font-size:13px;">${escapeReceiptHtml(item.productName)}</div>
@@ -82,8 +102,8 @@ export function renderVirtualReceiptHtml(
         <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:right;font-family:monospace;color:#d4d4d4;">${escapeReceiptHtml(formatBDT(item.unitPrice))}</td>
         <td style="padding:12px 10px;border-bottom:1px solid #262626;text-align:right;font-family:monospace;font-weight:600;color:#ffffff;">${escapeReceiptHtml(formatBDT(item.lineTotal))}</td>
       </tr>`,
-    )
-    .join('');
+      )
+      .join('') + comboRows;
 
   const discountRow =
     receipt.discountAmount > 0

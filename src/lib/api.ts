@@ -307,21 +307,6 @@ export async function uploadAdminImage(
     throw new Error('Image file must be smaller than 5 MB.');
   }
 
-  // Prefer Firebase Storage when the admin is signed in with a verified Firebase account
-  try {
-    const { firebaseAuth, uploadImageToFirebaseStorage } = await import('../../config/firebase');
-    if (firebaseAuth.currentUser?.emailVerified) {
-      const uploaded = await uploadImageToFirebaseStorage(
-        file,
-        options?.folder || 'products',
-        options?.onProgress,
-      );
-      if (uploaded.url) return uploaded.url;
-    }
-  } catch {
-    // Fall back to authenticated Express upload endpoint when Storage bucket/rules are not yet enabled
-  }
-
   options?.onProgress?.(25);
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -333,7 +318,7 @@ export async function uploadAdminImage(
   const res = await apiFetch<{ url: string }>('/api/admin/uploads', {
     method: 'POST',
     auth: 'admin',
-    body: JSON.stringify({ dataUrl }),
+    body: JSON.stringify({ dataUrl, folder: options?.folder }),
   });
   options?.onProgress?.(100);
   return res.url;

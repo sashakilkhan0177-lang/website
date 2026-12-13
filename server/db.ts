@@ -24,6 +24,7 @@ import {
   CampaignModel,
   CartModel,
   CategoryModel,
+  ComboModel,
   CouponModel,
   DeviceTokenModel,
   InventoryTransactionModel,
@@ -32,26 +33,56 @@ import {
   NewsletterSubscriberModel,
   NotificationModel,
   OrderModel,
+  OrderStatusHistoryModel,
   PopupCampaignModel,
   ProductModel,
+  PurchaseLotModel,
+  PurchaseModel,
   ReviewModel,
   StoreSettingsModel,
   SubcategoryModel,
+  SupplierPaymentModel,
   SystemMetaModel,
   TrafficEventModel,
   UserModel,
+  WholesalerModel,
 } from './models';
 import { mongoLifecycle } from './services/mongoLifecycle';
 import { buildInitialSeed } from './seed';
 import { slugifyText } from './utils';
 
-const FIREBASE_CONFIG_FILE = path.resolve(process.cwd(), 'firebase-applet-config.json');
+export interface PasswordResetTokenRecord {
+  id: string;
+  userId: string;
+  email: string;
+  tokenHash: string;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface MediaAssetRecord {
+  id: string;
+  publicId?: string;
+  url: string;
+  secureUrl: string;
+  mime: string;
+  bytes: number;
+  width?: number;
+  height?: number;
+  format?: string;
+  folder?: string;
+  storageProvider: 'cloudinary' | 'local';
+  uploadedBy: string;
+  createdAt: string;
+}
 
 export interface ExtendedDevStoreDocument extends DatabaseDocument {
   payments: PaymentRecord[];
   subcategories: SubcategoryRecord[];
   wishlists: WishlistRecord[];
   addresses: AddressDocument[];
+  passwordResetTokens: PasswordResetTokenRecord[];
+  mediaAssets: MediaAssetRecord[];
 }
 
 function buildSubcategoriesFromCategories(categories: DatabaseDocument['categories']): SubcategoryRecord[] {
@@ -76,7 +107,15 @@ function createExtendedSeed(): ExtendedDevStoreDocument {
   const base = buildInitialSeed();
   return {
     ...base,
+    combos: base.combos || [],
+    orderStatusHistory: base.orderStatusHistory || [],
+    wholesalers: base.wholesalers || [],
+    purchases: base.purchases || [],
+    supplierPayments: base.supplierPayments || [],
+    purchaseLots: base.purchaseLots || [],
     payments: [],
+    passwordResetTokens: [],
+    mediaAssets: [],
     subcategories: buildSubcategoriesFromCategories(base.categories),
     wishlists: base.users.map((u) => ({
       userId: u.id,
@@ -180,11 +219,17 @@ export class BrelvanoStore {
       safeInsert(CategoryModel, seed.categories),
       safeInsert(SubcategoryModel, seed.subcategories),
       safeInsert(ProductModel, seed.products),
+      safeInsert(ComboModel, seed.combos || []),
       safeInsert(UserModel, seed.users),
       safeInsert(AdminUserModel, seed.adminUsers),
       safeInsert(OrderModel, seed.orders),
+      safeInsert(OrderStatusHistoryModel, seed.orderStatusHistory || []),
       safeInsert(ReviewModel, seed.reviews),
       safeInsert(InventoryTransactionModel, seed.inventoryAdjustments),
+      safeInsert(WholesalerModel, seed.wholesalers || []),
+      safeInsert(PurchaseModel, seed.purchases || []),
+      safeInsert(SupplierPaymentModel, seed.supplierPayments || []),
+      safeInsert(PurchaseLotModel, seed.purchaseLots || []),
       safeInsert(CouponModel, seed.coupons),
       safeInsert(TrafficEventModel, seed.trafficEvents),
       safeInsert(AnalyticsEventModel, seed.analyticsEvents),
@@ -275,6 +320,30 @@ export class BrelvanoStore {
       }
     }
 
+    if (!Array.isArray(this.doc.combos)) {
+      this.doc.combos = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.orderStatusHistory)) {
+      this.doc.orderStatusHistory = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.wholesalers)) {
+      this.doc.wholesalers = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.purchases)) {
+      this.doc.purchases = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.supplierPayments)) {
+      this.doc.supplierPayments = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.purchaseLots)) {
+      this.doc.purchaseLots = [];
+      changed = true;
+    }
     if (!Array.isArray(this.doc.mobileApiKeys)) {
       this.doc.mobileApiKeys = [];
       changed = true;
@@ -285,6 +354,14 @@ export class BrelvanoStore {
     }
     if (!Array.isArray(this.doc.payments)) {
       this.doc.payments = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.passwordResetTokens)) {
+      this.doc.passwordResetTokens = [];
+      changed = true;
+    }
+    if (!Array.isArray(this.doc.mediaAssets)) {
+      this.doc.mediaAssets = [];
       changed = true;
     }
     if (!Array.isArray(this.doc.subcategories) || this.doc.subcategories.length === 0) {
@@ -483,23 +560,12 @@ export class BrelvanoStore {
   getIntegrationStatus(): IntegrationStatus {
     const s = this.doc.settings.analyticsConfig;
     const envStatus = getConfigStatusSummary();
-    let firebaseProjectId = '';
-    try {
-      if (fs.existsSync(FIREBASE_CONFIG_FILE)) {
-        const parsed = JSON.parse(fs.readFileSync(FIREBASE_CONFIG_FILE, 'utf-8')) as {
-          projectId?: string;
-        };
-        if (parsed.projectId && parsed.projectId !== 'remixed-project-id') {
-          firebaseProjectId = parsed.projectId;
-        }
-      }
-    } catch {
-      firebaseProjectId = '';
-    }
     return {
       databaseEngine: mongoLifecycle.isConnected ? 'mongodb' : 'local-file',
-      firebaseConfigured: Boolean(firebaseProjectId),
-      firebaseProjectId,
+      authProvider: 'mongodb',
+      cloudinaryConfigured: envStatus.cloudinaryConfigured,
+      cloudinaryCloudName: envStatus.cloudinaryCloudName,
+      sessionSecretConfigured: envStatus.sessionSecretConfigured,
       mongodbConfigured: envStatus.mongodbConfigured,
       mongodbConnected: mongoLifecycle.isConnected,
       bkashConfigured: envStatus.bkashConfigured,

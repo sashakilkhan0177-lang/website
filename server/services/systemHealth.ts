@@ -3,19 +3,19 @@
  *
  * - GET /api/v1/health (Public): minimal status without exposing secrets, URIs, or private IPs
  * - GET /api/v1/admin/system-health (Admin-only): live MongoDB Atlas ping, replica-set transaction
- *   capability, Firebase Auth/Storage, Resend Email, Redis cache, and Mobile API diagnostics.
+ *   capability, MongoDB Auth/Sessions, Cloudinary Media Storage, Resend Email, Redis cache, and Mobile API diagnostics.
  */
 
 import type { Request } from 'express';
 import { getConfigStatusSummary, getServerConfig } from '../../config/env';
 import { db } from '../db';
+import { getCloudinaryStatus } from '../integrations';
 import {
   deviceTokenRepository,
   mobileApiKeyRepository,
   resolveActiveStorageMode,
   storeSettingsRepository,
 } from '../repositories';
-import { getFirebaseAdminStatus } from './firebaseAdmin';
 import { mongoLifecycle, type DatabaseHealthSnapshot } from './mongoLifecycle';
 
 export interface PublicHealthPayload {
@@ -44,12 +44,16 @@ export interface AdminSystemHealthPayload {
     activeStorageMode: 'mongodb-atlas' | 'local-dev' | 'unavailable';
     transactionsSupported: boolean;
   };
-  firebase: {
+  auth: {
+    provider: 'MongoDB + HTTP-only Sessions';
+    status: 'Active';
+    sessionSecretConfigured: boolean;
+  };
+  mediaStorage: {
+    provider: 'Cloudinary' | 'Local Disk (Dev)';
     configured: boolean;
-    projectId: string | null;
-    authStatus: 'Active' | 'Not Configured';
-    storageStatus: 'Configured' | 'Not Configured';
-    adminServiceAccountConfigured: boolean;
+    status: 'Connected' | 'Local Fallback (Dev)' | 'Not Configured';
+    cloudName: string | null;
   };
   email: {
     provider: 'Resend';
@@ -98,7 +102,7 @@ export async function buildAdminSystemHealth(req: Request): Promise<AdminSystemH
   const dbHealth = await mongoLifecycle.checkHealth();
   const cfg = getServerConfig();
   const envSummary = getConfigStatusSummary();
-  const firebaseStatus = getFirebaseAdminStatus();
+  const cloudinaryStatus = getCloudinaryStatus();
   const integrations = db.getIntegrationStatus();
   const storageMode = resolveActiveStorageMode();
   const requestId = (req as Request & { requestId?: string }).requestId || 'unknown';
@@ -142,12 +146,20 @@ export async function buildAdminSystemHealth(req: Request): Promise<AdminSystemH
             : 'unavailable',
       transactionsSupported: dbHealth.transactionsSupported,
     },
-    firebase: {
-      configured: firebaseStatus.configured,
-      projectId: firebaseStatus.projectId,
-      authStatus: firebaseStatus.authStatus,
-      storageStatus: firebaseStatus.storageStatus,
-      adminServiceAccountConfigured: firebaseStatus.adminServiceAccountConfigured,
+    auth: {
+      provider: 'MongoDB + HTTP-only Sessions',
+      status: 'Active',
+      sessionSecretConfigured: envSummary.sessionSecretConfigured,
+    },
+    mediaStorage: {
+      provider: cloudinaryStatus.configured ? 'Cloudinary' : 'Local Disk (Dev)',
+      configured: cloudinaryStatus.configured,
+      status: cloudinaryStatus.configured
+        ? 'Connected'
+        : cfg.app.isProduction || cfg.app.isVercel
+          ? 'Not Configured'
+          : 'Local Fallback (Dev)',
+      cloudName: cloudinaryStatus.cloudName,
     },
     email: {
       provider: 'Resend',

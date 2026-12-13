@@ -35,16 +35,6 @@ export default defineConfig(() => {
           codeSplitting: {
             groups: [
               {
-                name: 'firebase-firestore',
-                test: /node_modules[\\/]@firebase[\\/]firestore[\\/]/,
-                priority: 35,
-              },
-              {
-                name: 'firebase-core',
-                test: /node_modules[\\/](firebase|@firebase)[\\/]/,
-                priority: 30,
-              },
-              {
                 name: 'charts',
                 test: /node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor)[\\/]/,
                 priority: 25,

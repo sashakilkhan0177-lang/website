@@ -235,11 +235,18 @@ export function ReportsSettingsTab({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   {[
                     [
-                      'Firebase Firestore & Auth',
-                      integrations.firebaseConfigured
-                        ? `Connected (${integrations.firebaseProjectId})`
-                        : 'Not Connected',
-                      integrations.firebaseConfigured,
+                      'Authentication & Sessions',
+                      integrations.sessionSecretConfigured
+                        ? 'MongoDB Auth (Signed Cookie)'
+                        : 'MongoDB Auth (Dev Secret)',
+                      true,
+                    ],
+                    [
+                      'Cloudinary Media Storage',
+                      integrations.cloudinaryConfigured
+                        ? `Connected (${integrations.cloudinaryCloudName})`
+                        : 'Local Fallback / Env Pending',
+                      integrations.cloudinaryConfigured,
                     ],
                     ['Server Store', integrations.mongodbConnected ? 'MongoDB Connected' : 'Local Persistent Store', integrations.mongodbConnected],
                     ['bKash API', integrations.bkashConfigured ? 'Configured (env)' : 'Env Keys Pending', integrations.bkashConfigured],

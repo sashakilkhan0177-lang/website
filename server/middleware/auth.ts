@@ -6,7 +6,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { hasPermission } from '../../src/shared/commerce';
 import type { AdminPermission } from '../../src/shared/types';
 import { adminUserRepository, assertDatabaseAvailable, userRepository } from '../repositories';
-import { getSessionFromRequest, verifyCookieCsrf } from '../security';
+import { resolveSessionFromRequest, verifyCookieCsrf } from '../security';
 import type { AuthenticatedAdminRequest, AuthenticatedCustomerRequest } from '../types';
 import { DatabaseUnavailableError, HttpError } from '../utils';
 import { logStructured } from './observability';
@@ -37,7 +37,7 @@ export function requireDatabaseReady(req: Request, _res: Response, next: NextFun
 export function requireAdmin(permission?: AdminPermission) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const session = getSessionFromRequest(req, 'admin');
+      const session = await resolveSessionFromRequest(req, 'admin');
       if (!session || !session.role) {
         res.status(401).json({ error: 'Admin authentication required.' });
         return;
@@ -71,9 +71,13 @@ export async function requireCustomer(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const session = getSessionFromRequest(req, 'customer');
+    const session = await resolveSessionFromRequest(req, 'customer');
     if (!session) {
       res.status(401).json({ error: 'Please sign in to access your account.' });
+      return;
+    }
+    if (session.authSource === 'cookie' && !verifyCookieCsrf(req)) {
+      res.status(403).json({ error: 'Cross-site request validation failed.' });
       return;
     }
     const user = await userRepository.findById(session.subjectId);

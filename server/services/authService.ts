@@ -1,7 +1,7 @@
 /**
  * Authentication & Account Service (`server/services/authService.ts`)
  *
- * Handles Customer auth, Firebase ID token session exchange, password recovery,
+ * Handles Customer auth, MongoDB password recovery, password change,
  * profile/wishlist/address persistence, and Admin first-run claim + RBAC login.
  */
 import crypto from 'crypto';
@@ -10,7 +10,6 @@ import {
   sendAdminNotificationEmail,
   sendPasswordResetEmail,
   sendWelcomeEmail,
-  verifyFirebaseIdToken,
 } from '../integrations';
 import {
   addressRepository,
@@ -19,15 +18,16 @@ import {
   loginHistoryRepository,
   notificationRepository,
   orderRepository,
+  passwordResetRepository,
   storeSettingsRepository,
   systemMetaRepository,
   userRepository,
   wishlistRepository,
 } from '../repositories';
 import {
-  createSession,
+  createPersistedSession,
   hashPassword,
-  revokeSessionsForSubject,
+  revokePersistedSessionsForSubject,
   safeEqualString,
   verifyPassword,
 } from '../security';
@@ -35,7 +35,6 @@ import { HttpError, toPublicAdmin, toPublicCustomer } from '../utils';
 import { loginAttemptGuard } from './orderLifecycle';
 
 const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000;
-const passwordResetTokens = new Map<string, { tokenHash: string; expiresAt: number }>();
 
 function hashResetToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
@@ -113,7 +112,11 @@ export const authService = {
       }),
     ]);
 
-    const session = createSession({ subjectId: created.id, email: created.email, kind: 'customer' });
+    const session = await createPersistedSession({
+      subjectId: created.id,
+      email: created.email,
+      kind: 'customer',
+    });
     return {
       token: session.token,
       user: toPublicCustomer(created),
@@ -145,48 +148,12 @@ export const authService = {
     loginAttemptGuard.recordSuccess(`customer:${email}`, clientIp);
     const updated =
       (await userRepository.updateById(user.id, { lastLoginAt: new Date().toISOString() })) || user;
-    const session = createSession({ subjectId: updated.id, email: updated.email, kind: 'customer' });
+    const session = await createPersistedSession({
+      subjectId: updated.id,
+      email: updated.email,
+      kind: 'customer',
+    });
     return { token: session.token, user: toPublicCustomer(updated) };
-  },
-
-  async exchangeFirebaseSession(rawIdToken: string) {
-    const token = rawIdToken.trim();
-    if (!token) throw new HttpError(400, 'Firebase ID token is required.');
-
-    const verified = await verifyFirebaseIdToken(token);
-    if (!verified) throw new HttpError(401, 'Invalid or expired Firebase authentication token.');
-
-    const email = verified.email.toLowerCase();
-    const now = new Date().toISOString();
-    let user = await userRepository.findByEmail(email);
-
-    if (!user) {
-      user = await userRepository.create({
-        id: `usr-${crypto.randomUUID().slice(0, 8)}`,
-        name: verified.name?.trim() || email.split('@')[0] || 'Brelvano Customer',
-        email,
-        phone: '',
-        passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')),
-        status: 'Active',
-        group: 'Standard',
-        wishlistProductIds: [],
-        addresses: [],
-        createdAt: now,
-        lastLoginAt: now,
-      });
-    } else if (user.status === 'Suspended') {
-      throw new HttpError(403, 'This customer account is suspended. Please contact support.');
-    } else {
-      user = (await userRepository.updateById(user.id, { lastLoginAt: now })) || user;
-    }
-
-    const session = createSession({ subjectId: user.id, email: user.email, kind: 'customer' });
-    return {
-      token: session.token,
-      user: toPublicCustomer(user),
-      firebaseUid: verified.uid,
-      emailVerified: verified.emailVerified,
-    };
   },
 
   async forgotPassword(rawEmail: string, baseUrl: string) {
@@ -197,9 +164,15 @@ export const authService = {
     const user = await userRepository.findByEmail(email);
     if (user) {
       const rawToken = crypto.randomBytes(32).toString('hex');
-      passwordResetTokens.set(email, {
+      const nowIso = new Date().toISOString();
+      const expiresAtIso = new Date(Date.now() + PASSWORD_RESET_TTL_MS).toISOString();
+      await passwordResetRepository.create({
+        id: `prt-${crypto.randomUUID().slice(0, 8)}`,
+        userId: user.id,
+        email: user.email.toLowerCase(),
         tokenHash: hashResetToken(rawToken),
-        expiresAt: Date.now() + PASSWORD_RESET_TTL_MS,
+        expiresAt: expiresAtIso,
+        createdAt: nowIso,
       });
       const settings = await storeSettingsRepository.get();
       const resetUrl = `${baseUrl}/account?resetToken=${encodeURIComponent(rawToken)}&email=${encodeURIComponent(user.email)}`;
@@ -231,26 +204,58 @@ export const authService = {
 
   async resetPassword(payload: { email: string; token: string; newPassword: string }) {
     const email = payload.email.trim().toLowerCase();
-    const entry = passwordResetTokens.get(email);
-    if (!entry || Date.now() > entry.expiresAt) {
-      passwordResetTokens.delete(email);
-      throw new HttpError(400, 'This password reset link is invalid or has expired.');
-    }
     const candidateHash = hashResetToken(payload.token.trim());
-    if (!safeEqualString(candidateHash, entry.tokenHash)) {
+    const entry = await passwordResetRepository.findByTokenHash(candidateHash);
+    if (
+      !entry ||
+      !safeEqualString(entry.email.toLowerCase(), email) ||
+      !safeEqualString(candidateHash, entry.tokenHash) ||
+      new Date(entry.expiresAt).getTime() <= Date.now()
+    ) {
+      if (entry) {
+        await passwordResetRepository.deleteById(entry.id);
+      }
       throw new HttpError(400, 'This password reset link is invalid or has expired.');
     }
     const user = await userRepository.findByEmail(email);
     if (!user) {
-      passwordResetTokens.delete(email);
+      await passwordResetRepository.deleteById(entry.id);
       throw new HttpError(400, 'This password reset link is invalid or has expired.');
     }
     await userRepository.updateById(user.id, { passwordHash: hashPassword(payload.newPassword) });
-    passwordResetTokens.delete(email);
-    revokeSessionsForSubject(user.id);
+    await passwordResetRepository.deleteById(entry.id);
+    await revokePersistedSessionsForSubject(user.id);
     return {
       ok: true,
       message: 'Your password has been updated. Please sign in with your new password.',
+    };
+  },
+
+  async changeCustomerPassword(
+    user: CustomerUser,
+    payload: { currentPassword: string; newPassword: string },
+  ) {
+    if (!verifyPassword(payload.currentPassword, user.passwordHash)) {
+      throw new HttpError(400, 'Current password is incorrect.');
+    }
+    if (payload.currentPassword === payload.newPassword) {
+      throw new HttpError(400, 'New password must be different from your current password.');
+    }
+    const updated =
+      (await userRepository.updateById(user.id, {
+        passwordHash: hashPassword(payload.newPassword),
+      })) || user;
+    await revokePersistedSessionsForSubject(user.id, 'customer');
+    const session = await createPersistedSession({
+      subjectId: updated.id,
+      email: updated.email,
+      kind: 'customer',
+    });
+    return {
+      ok: true,
+      token: session.token,
+      user: toPublicCustomer(updated),
+      message: 'Your password has been updated.',
     };
   },
 
@@ -365,7 +370,7 @@ export const authService = {
       }),
     ]);
 
-    const session = createSession({
+    const session = await createPersistedSession({
       subjectId: target.id,
       email: target.email,
       kind: 'admin',
@@ -455,7 +460,7 @@ export const authService = {
 
     loginAttemptGuard.recordSuccess(`admin:${email}`, clientIp);
     const updatedAdmin = (await adminUserRepository.updateById(admin.id, { lastLoginAt: now })) || admin;
-    const session = createSession({
+    const session = await createPersistedSession({
       subjectId: updatedAdmin.id,
       email: updatedAdmin.email,
       kind: 'admin',

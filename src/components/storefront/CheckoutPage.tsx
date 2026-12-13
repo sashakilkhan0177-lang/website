@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { User as FirebaseUser } from 'firebase/auth';
 import { CheckCircle2, Download, Lock, Printer, ReceiptText, ShieldCheck, Tag } from 'lucide-react';
-import { trackFirebaseAnalyticsEvent } from '../../../config/firebase';
 import { apiFetch, getAttribution, recordEvent } from '../../lib/api';
 import { BANGLADESH_DISTRICTS, calculateDeliveryCharge, formatBDT } from '../../shared/commerce';
 import {
@@ -19,7 +17,6 @@ interface CheckoutPageProps {
   settings: StoreSettings;
   integrations: IntegrationStatus;
   customer: PublicCustomer | null;
-  firebaseUser?: FirebaseUser | null;
   onOrderComplete: (order: Order) => void;
   onNavigate: (path: string) => void;
 }
@@ -29,17 +26,16 @@ export function CheckoutPage({
   settings,
   integrations,
   customer,
-  firebaseUser = null,
   onOrderComplete,
   onNavigate,
 }: CheckoutPageProps) {
   const defaultAddress = customer?.addresses?.[0];
   const [fullName, setFullName] = useState(
-    defaultAddress?.fullName || customer?.name || firebaseUser?.displayName || '',
+    defaultAddress?.fullName || customer?.name || '',
   );
   const [phone, setPhone] = useState(defaultAddress?.phone || customer?.phone || '');
   const [email, setEmail] = useState(
-    defaultAddress?.email || customer?.email || firebaseUser?.email || '',
+    defaultAddress?.email || customer?.email || '',
   );
   const [district, setDistrict] = useState(defaultAddress?.district || 'Dhaka');
   const [area, setArea] = useState(defaultAddress?.area || BANGLADESH_DISTRICTS.Dhaka[0]);
@@ -48,6 +44,7 @@ export function CheckoutPage({
 
   const [sameBilling, setSameBilling] = useState(true);
   const [billingAddressText, setBillingAddressText] = useState('');
+  const [customerNote, setCustomerNote] = useState('');
 
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number } | null>(null);
@@ -94,31 +91,21 @@ export function CheckoutPage({
 
   useEffect(() => {
     const addr = customer?.addresses?.[0];
-    const nextName = addr?.fullName || customer?.name || firebaseUser?.displayName || '';
+    const nextName = addr?.fullName || customer?.name || '';
     const nextPhone = addr?.phone || customer?.phone || '';
-    const nextEmail = addr?.email || customer?.email || firebaseUser?.email || '';
+    const nextEmail = addr?.email || customer?.email || '';
     const nextStreet = addr?.streetAddress || '';
     if (nextName) setFullName((prev) => prev || nextName);
     if (nextPhone) setPhone((prev) => prev || nextPhone);
     if (nextEmail) setEmail((prev) => prev || nextEmail);
     if (nextStreet) setStreetAddress((prev) => prev || nextStreet);
-  }, [customer, firebaseUser]);
+  }, [customer]);
 
   useEffect(() => {
     if (items.length > 0) {
       recordEvent({
         type: 'checkout_start',
         value: subtotal,
-      });
-      trackFirebaseAnalyticsEvent('begin_checkout', {
-        currency: settings.currencyCode || 'BDT',
-        value: subtotal,
-        items: items.map((i) => ({
-          item_id: i.productId,
-          item_name: i.productName,
-          price: i.unitPrice,
-          quantity: i.quantity,
-        })),
       });
     }
   }, []);
@@ -192,6 +179,20 @@ export function CheckoutPage({
         ? shippingAddr
         : { ...shippingAddr, streetAddress: billingAddressText.trim() || shippingAddr.streetAddress };
 
+      const regularPayloadItems = items
+        .filter((i) => i.itemType !== 'combo')
+        .map((i) => ({
+          productId: i.productId,
+          variantId: i.variantId,
+          quantity: i.quantity,
+        }));
+      const comboPayloadItems = items
+        .filter((i) => i.itemType === 'combo')
+        .map((i) => ({
+          comboId: i.comboId || i.productId,
+          quantity: i.quantity,
+        }));
+
       const res = await apiFetch<{ order: Order; deliveryConfirmToken?: string }>('/api/orders', {
         method: 'POST',
         auth: customer ? 'customer' : 'none',
@@ -199,11 +200,9 @@ export function CheckoutPage({
           idempotencyKey,
           shippingAddress: shippingAddr,
           billingAddress: billingAddr,
-          items: items.map((i) => ({
-            productId: i.productId,
-            variantId: i.variantId,
-            quantity: i.quantity,
-          })),
+          items: regularPayloadItems,
+          comboItems: comboPayloadItems,
+          customerNote: customerNote.trim() || undefined,
           couponCode: appliedCoupon?.code || null,
           paymentMethod,
           paymentReference:
@@ -225,13 +224,6 @@ export function CheckoutPage({
           // ignore storage quota errors
         }
       }
-      trackFirebaseAnalyticsEvent('purchase', {
-        transaction_id: res.order.orderNumber,
-        currency: settings.currencyCode || 'BDT',
-        value: res.order.totalAmount,
-        shipping: res.order.deliveryCharge,
-        coupon: res.order.couponCode || undefined,
-      });
       setConfirmedOrder(res.order);
       onOrderComplete(res.order);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -265,6 +257,7 @@ export function CheckoutPage({
       paymentStatus: confirmedOrder.paymentStatus,
       paymentReference: confirmedOrder.paymentReference,
       items: confirmedOrder.items,
+      comboDetails: confirmedOrder.comboDetails,
       subtotal: confirmedOrder.subtotal,
       discountAmount: confirmedOrder.discountAmount,
       couponCode: confirmedOrder.couponCode,
@@ -349,12 +342,29 @@ export function CheckoutPage({
           </div>
 
           <div className="mt-6 space-y-3">
-            {confirmedOrder.items.map((item) => (
-              <div key={item.variantId} className="flex items-center justify-between text-sm">
-                <span className="text-neutral-200">
-                  {item.productName} ({item.color} / {item.size}) × {item.quantity}
-                </span>
-                <span className="font-mono text-white tabular-nums">{formatBDT(item.lineTotal)}</span>
+            {confirmedOrder.items
+              .filter((item) => item.itemType !== 'combo')
+              .map((item) => (
+                <div key={item.variantId} className="flex items-center justify-between text-sm">
+                  <span className="text-neutral-200">
+                    {item.productName} ({item.color} / {item.size}) × {item.quantity}
+                  </span>
+                  <span className="font-mono text-white tabular-nums">{formatBDT(item.lineTotal)}</span>
+                </div>
+              ))}
+            {(confirmedOrder.comboDetails || []).map((combo) => (
+              <div key={combo.comboId} className="flex items-start justify-between gap-4 text-sm">
+                <div>
+                  <span className="text-neutral-200">
+                    <span className="text-[#D4AF37] font-medium">[Bundle]</span> {combo.comboName} × {combo.quantity}
+                  </span>
+                  <p className="text-[11px] text-neutral-400">
+                    {combo.components
+                      .map((c) => `${c.productName} (${c.color}/${c.size}) ×${c.totalQuantity}`)
+                      .join(' · ')}
+                  </p>
+                </div>
+                <span className="font-mono text-white tabular-nums shrink-0">{formatBDT(combo.lineTotal)}</span>
               </div>
             ))}
           </div>
@@ -657,6 +667,21 @@ export function CheckoutPage({
                 />
               </div>
             )}
+
+            <div>
+              <label htmlFor="chk-note" className="block text-xs text-neutral-400 mb-1.5">
+                Delivery Instructions / Order Note (Optional)
+              </label>
+              <textarea
+                id="chk-note"
+                rows={2}
+                maxLength={500}
+                value={customerNote}
+                onChange={(e) => setCustomerNote(e.target.value)}
+                placeholder="e.g. Call before arrival, gift wrapping request, or gate code"
+                className="w-full bg-[#0B0B0B] border border-white/15 focus:border-[#D4AF37] px-3.5 py-2 text-sm text-white rounded-sm"
+              />
+            </div>
           </section>
 
           <section className="bg-[#141414] border border-white/10 p-6 sm:p-8 rounded-sm space-y-4">
@@ -745,9 +770,16 @@ export function CheckoutPage({
                     <SafeImage src={item.image} alt={item.productName} className="w-full h-full object-cover" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-white truncate">{item.productName}</p>
-                    <p className="text-xs text-neutral-400">
-                      {item.color} · {item.size} × {item.quantity}
+                    <p className="text-sm text-white truncate">
+                      {item.itemType === 'combo' && (
+                        <span className="text-[#D4AF37] font-semibold mr-1">[Bundle]</span>
+                      )}
+                      {item.productName}
+                    </p>
+                    <p className="text-xs text-neutral-400 truncate">
+                      {item.itemType === 'combo' && item.comboComponentsLabel
+                        ? `${item.comboComponentsLabel} · Qty ${item.quantity}`
+                        : `${item.color} · ${item.size} × ${item.quantity}`}
                     </p>
                   </div>
                   <span className="font-mono text-sm text-white tabular-nums">

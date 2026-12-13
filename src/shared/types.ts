@@ -9,11 +9,14 @@ export type AdminRole =
 export type AdminPermission =
   | 'analytics:read'
   | 'products:write'
+  | 'combos:write'
   | 'categories:write'
   | 'orders:read'
   | 'orders:write'
   | 'payments:verify'
   | 'inventory:write'
+  | 'wholesalers:read'
+  | 'wholesalers:write'
   | 'customers:read'
   | 'customers:write'
   | 'marketing:write'
@@ -28,7 +31,9 @@ export type OrderStatus =
   | 'Pending'
   | 'Confirmed'
   | 'Processing'
+  | 'Packed'
   | 'Shipped'
+  | 'Out for Delivery'
   | 'Delivered'
   | 'Cancelled'
   | 'Returned'
@@ -120,6 +125,34 @@ export interface Product {
   updatedAt: string;
 }
 
+export interface ComboItem {
+  productId: string;
+  variantId: string;
+  quantity: number;
+  productName?: string;
+  variantLabel?: string;
+  sku?: string;
+}
+
+export interface Combo {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  image: string;
+  items: ComboItem[];
+  regularPrice: number;
+  discountedPrice: number;
+  discountPercentage: number;
+  active: boolean;
+  featured: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  availableQuantity?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CustomerUser {
   id: string;
   name: string;
@@ -190,6 +223,49 @@ export interface OrderItem {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  itemType?: 'product' | 'combo';
+  comboId?: string;
+  comboName?: string;
+}
+
+export interface OrderComboSummary {
+  comboId: string;
+  comboName: string;
+  comboSlug: string;
+  image?: string;
+  quantity: number;
+  regularPrice: number;
+  discountedPrice: number;
+  lineTotal: number;
+  components: Array<{
+    productId: string;
+    productName: string;
+    variantId: string;
+    sku: string;
+    color: string;
+    size: string;
+    unitQuantity: number;
+    totalQuantity: number;
+  }>;
+}
+
+export interface OrderStatusHistoryEntry {
+  status: OrderStatus;
+  timestamp: string;
+  note?: string;
+  adminEmail?: string;
+  adminName?: string;
+  adminRole?: AdminRole;
+  courierName?: string;
+  trackingCode?: string;
+  trackingUrl?: string;
+}
+
+export interface OrderStatusHistoryRecord extends OrderStatusHistoryEntry {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  previousStatus?: OrderStatus;
 }
 
 export interface Order {
@@ -202,6 +278,7 @@ export interface Order {
   shippingAddress: ShippingAddress;
   billingAddress: ShippingAddress;
   items: OrderItem[];
+  comboDetails?: OrderComboSummary[];
   subtotal: number;
   discountAmount: number;
   couponCode: string | null;
@@ -221,6 +298,14 @@ export interface Order {
   deliveryZone: 'Inside Dhaka' | 'Outside Dhaka';
   courierName: string;
   trackingCode: string;
+  trackingUrl?: string;
+  shippedAt?: string;
+  deliveredAt?: string;
+  estimatedDeliveryDate?: string;
+  customerNote?: string;
+  internalNote?: string;
+  inventoryDeducted?: boolean;
+  inventoryRestocked?: boolean;
   sessionId: string;
   firstTouchSource: TrafficPlatform;
   lastTouchSource: TrafficPlatform;
@@ -228,7 +313,7 @@ export interface Order {
   idempotencyKey?: string;
   createdAt: string;
   updatedAt: string;
-  statusHistory: Array<{ status: OrderStatus; timestamp: string; note?: string }>;
+  statusHistory: OrderStatusHistoryEntry[];
 }
 
 export interface Review {
@@ -246,6 +331,16 @@ export interface Review {
   createdAt: string;
 }
 
+export type InventoryTransactionType =
+  | 'Purchase Received'
+  | 'Customer Sale'
+  | 'Combo Sale'
+  | 'Customer Return'
+  | 'Order Cancellation'
+  | 'Stock Adjustment'
+  | 'Damaged Stock'
+  | 'Supplier Return';
+
 export interface InventoryAdjustment {
   id: string;
   productId: string;
@@ -260,6 +355,152 @@ export interface InventoryAdjustment {
   reason: string;
   actor: string;
   createdAt: string;
+  transactionType?: InventoryTransactionType;
+  quantityAdded?: number;
+  quantityDeducted?: number;
+  relatedOrderId?: string;
+  relatedPurchaseId?: string;
+  relatedComboId?: string;
+  wholesalerId?: string;
+  unitCost?: number;
+  notes?: string;
+}
+
+export type InventoryTransaction = InventoryAdjustment;
+
+export interface InventoryOverviewRow {
+  productId: string;
+  productName: string;
+  productSlug?: string;
+  variantId: string;
+  sku: string;
+  color: string;
+  colorHex: string;
+  size: string;
+  totalPurchased: number;
+  totalSold: number;
+  returnedToStock: number;
+  reservedStock: number;
+  damagedStock: number;
+  supplierReturnedStock: number;
+  currentAvailableStock: number;
+  purchaseCost: number;
+  sellingPrice: number;
+  stockValue: number;
+  potentialRevenue: number;
+  status: 'In Stock' | 'Low Stock' | 'Out of Stock';
+}
+
+export interface Wholesaler {
+  id: string;
+  name: string;
+  companyName: string;
+  contactPerson?: string;
+  phone: string;
+  whatsappNumber?: string;
+  facebookUrl?: string;
+  email?: string;
+  address: string;
+  paymentTerms?: string;
+  notes?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PurchaseStatus =
+  | 'Draft'
+  | 'Pending'
+  | 'Partially Received'
+  | 'Received'
+  | 'Cancelled';
+
+export interface PurchaseItem {
+  productId: string;
+  variantId: string;
+  productName: string;
+  sku: string;
+  color: string;
+  size: string;
+  orderedQuantity: number;
+  receivedQuantity: number;
+  unitCost: number;
+  totalCost: number;
+  note?: string;
+}
+
+export interface PurchaseReceiveLog {
+  id: string;
+  receivedAt: string;
+  receivedBy: string;
+  note?: string;
+  items: Array<{
+    productId: string;
+    variantId: string;
+    sku: string;
+    quantity: number;
+    unitCost: number;
+  }>;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  purchaseNumber: string;
+  invoiceNumber?: string;
+  wholesalerId: string;
+  wholesalerName: string;
+  purchaseDate: string;
+  expectedDeliveryDate?: string;
+  items: PurchaseItem[];
+  additionalCost: number;
+  subtotal: number;
+  totalCost: number;
+  status: PurchaseStatus;
+  invoiceAttachment?: string;
+  notes?: string;
+  receiveLogs?: PurchaseReceiveLog[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SupplierPaymentMethod =
+  | 'Cash'
+  | 'Bank Transfer'
+  | 'bKash'
+  | 'Nagad'
+  | 'Cheque'
+  | 'Other';
+
+export interface SupplierPayment {
+  id: string;
+  wholesalerId: string;
+  purchaseId?: string;
+  purchaseNumber?: string;
+  amount: number;
+  paymentMethod: SupplierPaymentMethod;
+  reference?: string;
+  paymentDate: string;
+  note?: string;
+  recordedBy: string;
+  createdAt: string;
+}
+
+export interface PurchaseLot {
+  id: string;
+  purchaseId: string;
+  purchaseNumber: string;
+  wholesalerId: string;
+  wholesalerName: string;
+  productId: string;
+  variantId: string;
+  sku: string;
+  unitCost: number;
+  originalQuantity: number;
+  remainingQuantity: number;
+  soldQuantity: number;
+  returnedQuantity: number;
+  receivedAt: string;
 }
 
 export interface Coupon {
@@ -395,6 +636,8 @@ export interface CartSnapshot {
     size: string;
     quantity: number;
     unitPrice: number;
+    itemType?: 'product' | 'combo';
+    comboId?: string;
   }>;
   updatedAt: string;
   converted: boolean;
@@ -551,8 +794,10 @@ export interface StoreSettings {
 
 export interface IntegrationStatus {
   databaseEngine: 'mongodb' | 'local-file';
-  firebaseConfigured: boolean;
-  firebaseProjectId: string;
+  authProvider: 'mongodb';
+  cloudinaryConfigured: boolean;
+  cloudinaryCloudName: string;
+  sessionSecretConfigured: boolean;
   mongodbConfigured: boolean;
   mongodbConnected: boolean;
   bkashConfigured: boolean;
@@ -574,11 +819,17 @@ export interface IntegrationStatus {
 export interface DatabaseDocument {
   categories: Category[];
   products: Product[];
+  combos?: Combo[];
   users: CustomerUser[];
   adminUsers: AdminUser[];
   orders: Order[];
+  orderStatusHistory?: OrderStatusHistoryRecord[];
   reviews: Review[];
   inventoryAdjustments: InventoryAdjustment[];
+  wholesalers?: Wholesaler[];
+  purchases?: PurchaseOrder[];
+  supplierPayments?: SupplierPayment[];
+  purchaseLots?: PurchaseLot[];
   coupons: Coupon[];
   trafficEvents: TrafficEvent[];
   analyticsEvents: AnalyticsEvent[];

@@ -29,8 +29,14 @@ import type {
   StoreContactInfo,
   TrafficPlatform,
 } from '../../src/shared/types';
+import { getServerConfig } from '../../config/env';
 import { db } from '../db';
-import { sendTestResendEmail } from '../integrations';
+import {
+  deleteCloudinaryImage,
+  isCloudinaryConfigured,
+  sendTestResendEmail,
+  uploadImageToCloudinary,
+} from '../integrations';
 import { getEffectiveMobileConfig, sanitizeMobileAppConfigPatch } from '../mobileApi';
 import {
   adminUserRepository,
@@ -41,6 +47,7 @@ import {
   categoryRepository,
   couponRepository,
   loginHistoryRepository,
+  mediaRepository,
   newsletterRepository,
   notificationRepository,
   orderRepository,
@@ -50,7 +57,7 @@ import {
   storeSettingsRepository,
   userRepository,
 } from '../repositories';
-import { revokeSessionsForSubject } from '../security';
+import { revokePersistedSessionsForSubject } from '../security';
 import {
   detectImageType,
   HttpError,
@@ -360,7 +367,7 @@ export const adminOpsService = {
     if (body.status === 'Active' || body.status === 'Suspended') {
       patch.status = body.status;
       if (body.status === 'Suspended') {
-        revokeSessionsForSubject(user.id, 'customer');
+        await revokePersistedSessionsForSubject(user.id, 'customer');
       }
     }
     if (body.group === 'Standard' || body.group === 'VIP' || body.group === 'Wholesale') {
@@ -1083,7 +1090,7 @@ export const adminOpsService = {
     return { result };
   },
 
-  async saveUploadedImage(rawDataUrl: string, admin: AdminUser) {
+  async saveUploadedImage(rawDataUrl: string, admin: AdminUser, folder?: string) {
     const b64Match = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i.exec(
       rawDataUrl.trim(),
     );
@@ -1102,6 +1109,57 @@ export const adminOpsService = {
       throw new HttpError(400, 'File content is not a valid PNG, JPG, WebP, or GIF image.');
     }
 
+    const now = new Date().toISOString();
+    const assetId = `med-${crypto.randomUUID().slice(0, 8)}`;
+    const cfg = getServerConfig();
+
+    if (isCloudinaryConfigured()) {
+      const uploaded = await uploadImageToCloudinary({
+        buffer,
+        mime: detected.mime,
+        folder: folder || cfg.cloudinary.uploadFolder,
+      });
+      await mediaRepository.create({
+        id: assetId,
+        publicId: uploaded.publicId,
+        url: uploaded.url,
+        secureUrl: uploaded.url,
+        mime: detected.mime,
+        bytes: uploaded.bytes,
+        width: uploaded.width,
+        height: uploaded.height,
+        format: uploaded.format || detected.ext,
+        folder: folder || cfg.cloudinary.uploadFolder,
+        storageProvider: 'cloudinary',
+        uploadedBy: admin.email,
+        createdAt: now,
+      });
+      await auditLogRepository.record({
+        id: `log-${crypto.randomUUID().slice(0, 8)}`,
+        adminEmail: admin.email,
+        adminRole: admin.role,
+        action: 'IMAGE_UPLOADED',
+        target: `${uploaded.publicId} (Cloudinary)`,
+        timestamp: now,
+      });
+      return {
+        id: assetId,
+        url: uploaded.url,
+        publicId: uploaded.publicId,
+        mime: detected.mime,
+        bytes: uploaded.bytes,
+        storageProvider: 'cloudinary' as const,
+      };
+    }
+
+    if (cfg.app.isProduction || cfg.app.isVercel) {
+      throw new HttpError(
+        503,
+        'Cloudinary media storage is not configured on the server.',
+        'CLOUDINARY_UNAVAILABLE',
+      );
+    }
+
     if (!fs.existsSync(UPLOADS_DIR)) {
       fs.mkdirSync(UPLOADS_DIR, { recursive: true, mode: 0o755 });
     }
@@ -1112,15 +1170,71 @@ export const adminOpsService = {
     }
 
     fs.writeFileSync(dest, buffer, { mode: 0o644 });
+    const localUrl = `/uploads/${filename}`;
+    await mediaRepository.create({
+      id: assetId,
+      url: localUrl,
+      secureUrl: localUrl,
+      mime: detected.mime,
+      bytes: buffer.length,
+      format: detected.ext,
+      folder: 'local',
+      storageProvider: 'local',
+      uploadedBy: admin.email,
+      createdAt: now,
+    });
     await auditLogRepository.record({
       id: `log-${crypto.randomUUID().slice(0, 8)}`,
       adminEmail: admin.email,
       adminRole: admin.role,
       action: 'IMAGE_UPLOADED',
       target: filename,
+      timestamp: now,
+    });
+    return {
+      id: assetId,
+      url: localUrl,
+      mime: detected.mime,
+      bytes: buffer.length,
+      storageProvider: 'local' as const,
+    };
+  },
+
+  async listMediaAssets() {
+    const assets = await mediaRepository.findAll(100);
+    return { assets };
+  },
+
+  async deleteUploadedImage(id: string, admin: AdminUser) {
+    const asset = await mediaRepository.findById(id);
+    if (!asset) {
+      throw new HttpError(404, 'Media asset not found.');
+    }
+
+    if (asset.storageProvider === 'cloudinary' && asset.publicId) {
+      await deleteCloudinaryImage(asset.publicId);
+    } else if (asset.storageProvider === 'local' && asset.url.startsWith('/uploads/')) {
+      const filename = path.basename(asset.url);
+      const targetPath = path.resolve(UPLOADS_DIR, filename);
+      if (targetPath.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(targetPath)) {
+        try {
+          fs.unlinkSync(targetPath);
+        } catch {
+          // Ignore local file delete errors
+        }
+      }
+    }
+
+    await mediaRepository.deleteById(asset.id);
+    await auditLogRepository.record({
+      id: `log-${crypto.randomUUID().slice(0, 8)}`,
+      adminEmail: admin.email,
+      adminRole: admin.role,
+      action: 'IMAGE_DELETED',
+      target: asset.publicId || asset.url,
       timestamp: new Date().toISOString(),
     });
-    return { url: `/uploads/${filename}`, mime: detected.mime, bytes: buffer.length };
+    return { ok: true };
   },
 
   async exportReport(rawType: string, format: 'csv' | 'excel') {

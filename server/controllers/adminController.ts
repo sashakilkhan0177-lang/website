@@ -2,7 +2,6 @@
  * Admin Dashboard Controllers (`server/controllers/adminController.ts`)
  */
 import { z } from 'zod';
-import type { OrderStatus } from '../../src/shared/types';
 import { orderRepository, storeSettingsRepository } from '../repositories';
 import { stripDollarKeys } from '../security';
 import { adminOpsService } from '../services/adminOpsService';
@@ -16,6 +15,7 @@ import {
   adminTeamMemberSchema,
   announcementUpdateSchema,
   contactInfoSchema,
+  orderAdminUpdateSchema,
   popupUpsertSchema,
   productUpsertSchema,
   verifyPaymentSchema,
@@ -101,8 +101,20 @@ export const adminController = {
   uploadImage: asyncHandler(async (req, res) => {
     const admin = (req as AuthenticatedAdminRequest).adminUser;
     const rawDataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl : '';
-    const result = await adminOpsService.saveUploadedImage(rawDataUrl, admin);
+    const folder = typeof req.body?.folder === 'string' ? req.body.folder.trim() : undefined;
+    const result = await adminOpsService.saveUploadedImage(rawDataUrl, admin, folder);
     res.status(201).json(result);
+  }),
+
+  listUploads: asyncHandler(async (_req, res) => {
+    const result = await adminOpsService.listMediaAssets();
+    res.json(result);
+  }),
+
+  deleteUpload: asyncHandler(async (req, res) => {
+    const admin = (req as AuthenticatedAdminRequest).adminUser;
+    const result = await adminOpsService.deleteUploadedImage(String(req.params.id || ''), admin);
+    res.json(result);
   }),
 
   createProduct: asyncHandler(async (req, res) => {
@@ -239,6 +251,13 @@ export const adminController = {
     const page = req.query.page ? Number.parseInt(String(req.query.page), 10) : undefined;
     const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : undefined;
     const status = req.query.status ? String(req.query.status) : undefined;
+    const search = req.query.search ? String(req.query.search).trim().toLowerCase() : '';
+    const paymentStatus = req.query.paymentStatus ? String(req.query.paymentStatus) : '';
+    const paymentMethod = req.query.paymentMethod ? String(req.query.paymentMethod) : '';
+    const from = req.query.from ? String(req.query.from) : '';
+    const to = req.query.to ? String(req.query.to) : '';
+    const sort = req.query.sort ? String(req.query.sort) : 'newest';
+
     const stripOrder = <T extends Record<string, unknown>>(ord: T): T => {
       const clone = { ...ord };
       delete clone.deliveryConfirmTokenHash;
@@ -246,7 +265,17 @@ export const adminController = {
       delete clone.deliveryConfirmTokenUsedAt;
       return clone;
     };
-    if (page && limit) {
+
+    const hasAdvancedFilters = Boolean(
+      search ||
+        (paymentStatus && paymentStatus !== 'all') ||
+        (paymentMethod && paymentMethod !== 'all') ||
+        from ||
+        to ||
+        sort !== 'newest',
+    );
+
+    if (page && limit && !hasAdvancedFilters) {
       const paged = await orderRepository.paginate(page, limit, status);
       res.json({
         orders: paged.items.map((o) => stripOrder(o as unknown as Record<string, unknown>)),
@@ -254,26 +283,76 @@ export const adminController = {
       });
       return;
     }
-    const orders = await orderRepository.findAll({ status });
+
+    let orders = await orderRepository.findAll({ status });
+    if (search) {
+      orders = orders.filter(
+        (o) =>
+          o.orderNumber.toLowerCase().includes(search) ||
+          o.customerName.toLowerCase().includes(search) ||
+          o.customerPhone.toLowerCase().includes(search) ||
+          o.customerEmail.toLowerCase().includes(search),
+      );
+    }
+    if (paymentStatus && paymentStatus !== 'all') {
+      orders = orders.filter((o) => o.paymentStatus === paymentStatus);
+    }
+    if (paymentMethod && paymentMethod !== 'all') {
+      orders = orders.filter((o) => o.paymentMethod === paymentMethod);
+    }
+    if (from) {
+      const fromMs = new Date(from).getTime();
+      if (Number.isFinite(fromMs)) {
+        orders = orders.filter((o) => new Date(o.createdAt).getTime() >= fromMs);
+      }
+    }
+    if (to) {
+      const toMs = new Date(to.length <= 10 ? `${to}T23:59:59.999Z` : to).getTime();
+      if (Number.isFinite(toMs)) {
+        orders = orders.filter((o) => new Date(o.createdAt).getTime() <= toMs);
+      }
+    }
+    if (sort === 'oldest') {
+      orders = [...orders].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    } else if (sort === 'amount_desc') {
+      orders = [...orders].sort((a, b) => b.totalAmount - a.totalAmount);
+    } else if (sort === 'amount_asc') {
+      orders = [...orders].sort((a, b) => a.totalAmount - b.totalAmount);
+    }
+
+    if (page && limit) {
+      const safePage = Math.max(1, page);
+      const safeLimit = Math.min(100, Math.max(1, limit));
+      const total = orders.length;
+      const start = (safePage - 1) * safeLimit;
+      res.json({
+        orders: orders
+          .slice(start, start + safeLimit)
+          .map((o) => stripOrder(o as unknown as Record<string, unknown>)),
+        pagination: {
+          page: safePage,
+          limit: safeLimit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+        },
+      });
+      return;
+    }
+
     res.json({ orders: orders.map((o) => stripOrder(o as unknown as Record<string, unknown>)) });
   }),
 
   updateOrderStatus: asyncHandler(async (req, res) => {
     const admin = (req as AuthenticatedAdminRequest).adminUser;
-    const body = stripDollarKeys(req.body || {}) as {
-      status?: OrderStatus;
-      courierName?: string;
-      trackingCode?: string;
-      note?: string;
-    };
+    const raw = stripDollarKeys(req.body || {});
+    const parsed = orderAdminUpdateSchema.safeParse(raw);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid order update payload.' });
+      return;
+    }
     const result = await orderService.updateOrderStatusByAdmin(
       String(req.params.id || ''),
-      {
-        status: body.status as OrderStatus,
-        courierName: body.courierName,
-        trackingCode: body.trackingCode,
-        note: body.note,
-      },
+      parsed.data,
       admin,
       getSafeBaseUrl(req),
     );

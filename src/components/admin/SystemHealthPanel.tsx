@@ -39,13 +39,18 @@ interface AdminSystemHealthResponse {
     nodeEnv: string;
     uptimeSeconds: number;
     activeStorageMode: 'mongodb-atlas' | 'local-dev' | 'local-fallback' | 'unavailable';
+    transactionsSupported?: boolean;
   };
-  firebase: {
+  auth: {
+    provider: 'MongoDB + HTTP-only Sessions';
+    status: 'Active';
+    sessionSecretConfigured: boolean;
+  };
+  mediaStorage: {
+    provider: 'Cloudinary' | 'Local Disk (Dev)';
     configured: boolean;
-    projectId: string | null;
-    authStatus: 'Active' | 'Not Configured';
-    storageStatus: 'Configured' | 'Not Configured';
-    adminServiceAccountConfigured: boolean;
+    status: 'Connected' | 'Local Fallback (Dev)' | 'Not Configured';
+    cloudName: string | null;
   };
   email: {
     provider: 'Resend';
@@ -185,7 +190,7 @@ export function SystemHealthPanel({ compact = false }: SystemHealthPanelProps) {
                   : db
                     ? `${db.provider} · DB: ${db.databaseName} · ${db.statusBanner}${
                         db.pingLatencyMs != null ? ` (${db.pingLatencyMs}ms ping)` : ''
-                      } · API: ${health?.server.apiStatus} · Firebase Auth: ${health?.firebase.authStatus} · Email: ${health?.email.status}`
+                      } · API: ${health?.server.apiStatus} · Auth: ${health?.auth.status} · Media: ${health?.mediaStorage.status} · Email: ${health?.email.status}`
                     : 'Verifying live server ping...'}
               </p>
             </div>
@@ -347,27 +352,27 @@ export function SystemHealthPanel({ compact = false }: SystemHealthPanelProps) {
             <div className="bg-[#0B0B0B] border border-white/10 p-3.5 rounded-sm space-y-1">
               <p className="text-neutral-400 flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37]" />
-                <span>Firebase Auth &amp; Storage</span>
+                <span>MongoDB Auth &amp; Media Storage</span>
               </p>
-              <p
-                className={`font-semibold font-mono ${
-                  health.firebase.authStatus === 'Active' ? 'text-emerald-400' : 'text-amber-400'
-                }`}
-              >
-                Auth: {health.firebase.authStatus}
+              <p className="font-semibold font-mono text-emerald-400">
+                Auth: {health.auth.status}
               </p>
               <p className="text-[11px] text-neutral-400">
-                Storage:{' '}
+                Media:{' '}
                 <span
                   className={`font-mono ${
-                    health.firebase.storageStatus === 'Configured' ? 'text-emerald-400' : 'text-amber-400'
+                    health.mediaStorage.configured ? 'text-emerald-400' : 'text-amber-400'
                   }`}
                 >
-                  {health.firebase.storageStatus}
+                  {health.mediaStorage.provider} ({health.mediaStorage.status})
                 </span>
               </p>
               <p className="text-[11px] text-neutral-500 truncate">
-                Project: <span className="font-mono">{health.firebase.projectId || 'Unconfigured'}</span>
+                {health.mediaStorage.cloudName
+                  ? `Cloud: ${health.mediaStorage.cloudName}`
+                  : health.auth.sessionSecretConfigured
+                    ? 'Signed HTTP-only Sessions Active'
+                    : 'Dev Session Secret'}
               </p>
             </div>
 

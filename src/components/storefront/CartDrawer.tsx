@@ -5,6 +5,9 @@ import type { Product, ProductVariant, StoreSettings } from '../../shared/types'
 import { SafeImage } from '../SafeImage';
 
 export interface ClientCartItem {
+  itemType?: 'product' | 'combo';
+  comboId?: string;
+  comboComponentsLabel?: string;
   productId: string;
   productName: string;
   productSlug: string;
@@ -125,16 +128,18 @@ export function CartDrawer({
             </div>
           ) : (
             items.map((item) => {
-              const product = products.find((p) => p.id === item.productId);
+              const isCombo = item.itemType === 'combo';
+              const product = isCombo ? undefined : products.find((p) => p.id === item.productId);
               const uniqueColors = product
                 ? Array.from(new Set(product.variants.map((v) => v.color)))
                 : [];
               const sizesForColor = product
                 ? product.variants.filter((v) => v.color === item.color)
                 : [];
-              const showColorSelect = Boolean(onChangeVariant && product && uniqueColors.length > 1);
+              const showColorSelect = Boolean(!isCombo && onChangeVariant && product && uniqueColors.length > 1);
               const showSizeSelect = Boolean(
-                onChangeVariant &&
+                !isCombo &&
+                  onChangeVariant &&
                   product &&
                   product.sizeSelectionEnabled !== false &&
                   sizesForColor.length > 1,
@@ -147,7 +152,14 @@ export function CartDrawer({
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-sm font-medium text-white truncate">{item.productName}</h3>
+                      <div className="min-w-0">
+                        {isCombo && (
+                          <span className="inline-block text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 bg-[#D4AF37]/15 text-[#D4AF37] border border-[#D4AF37]/40 rounded-sm mb-1">
+                            Bundle
+                          </span>
+                        )}
+                        <h3 className="text-sm font-medium text-white truncate">{item.productName}</h3>
+                      </div>
                       <button
                         type="button"
                         onClick={() => onRemoveItem(item)}
@@ -158,7 +170,9 @@ export function CartDrawer({
                       </button>
                     </div>
                     <p className="text-xs text-neutral-400 mt-0.5">
-                      {item.color} · Size {item.size}
+                      {isCombo && item.comboComponentsLabel
+                        ? item.comboComponentsLabel
+                        : `${item.color} · Size ${item.size}`}
                     </p>
 
                     {(showColorSelect || showSizeSelect) && product && onChangeVariant && (

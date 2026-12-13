@@ -32,10 +32,10 @@ import {
 import { loginAttemptGuard } from './services/orderLifecycle';
 import {
   MOBILE_SESSION_TTL_MS,
-  createSession,
-  getSessionFromRequest,
+  createPersistedSession,
   hashPassword,
-  revokeSession,
+  resolveSessionFromRequest,
+  revokePersistedSession,
   safeEqualString,
   stripDollarKeys,
   verifyPassword,
@@ -384,8 +384,19 @@ export function buildMobileOpenApiSpec(baseUrl: string, brandName: string) {
       '/api/v1/auth/login': {
         post: { summary: 'Sign in customer account with brute-force lockout protection' },
       },
-      '/api/v1/auth/firebase-session': {
-        post: { summary: 'Exchange a server-verified Firebase ID token for a Brelvano Bearer session' },
+      '/api/v1/auth/change-password': {
+        put: { summary: 'Update signed-in customer password and rotate active session', security: [{ bearerAuth: [] }] },
+      },
+      '/api/v1/categories': {
+        get: { summary: 'List active storefront categories and subcategories' },
+      },
+      '/api/v1/cart': {
+        get: { summary: 'Fetch active persisted shopping cart snapshot by sessionId' },
+        put: { summary: 'Persist shopping cart snapshot to MongoDB' },
+      },
+      '/api/v1/wishlist': {
+        get: { summary: 'Fetch customer saved wishlist product IDs', security: [{ bearerAuth: [] }] },
+        put: { summary: 'Update customer saved wishlist product IDs', security: [{ bearerAuth: [] }] },
       },
       '/api/v1/coupons/validate': {
         post: { summary: 'Validate promo coupon server-side (e.g. BRELVANO10)' },
@@ -400,7 +411,7 @@ export function buildMobileOpenApiSpec(baseUrl: string, brandName: string) {
         post: { summary: 'Customer delivery confirmation unlocking verified review eligibility' },
       },
       '/api/v1/admin/system-health': {
-        get: { summary: 'Restricted admin diagnostics with live MongoDB Atlas ping, transaction capability, Firebase, and Resend status', security: [{ bearerAuth: [] }] },
+        get: { summary: 'Restricted admin diagnostics with live MongoDB Atlas ping, transaction capability, Cloudinary, and Resend status', security: [{ bearerAuth: [] }] },
       },
       '/api/v1/admin/products': {
         post: { summary: 'Create catalog product (RBAC: products:write)', security: [{ bearerAuth: [] }] },
@@ -653,9 +664,10 @@ export function registerMobileApi(deps: RegisterMobileApiDeps) {
           courierPartners: settings.courierPartners,
         },
         enabledPayments: settings.enabledPayments,
-        firebase: {
-          configured: integrations.firebaseConfigured,
-          projectId: integrations.firebaseProjectId || null,
+        authProvider: integrations.authProvider,
+        mediaStorage: {
+          provider: integrations.cloudinaryConfigured ? 'cloudinary' : 'local',
+          configured: integrations.cloudinaryConfigured,
         },
         app: {
           androidPackageName: mobileCfg.androidPackageName,
@@ -812,7 +824,7 @@ export function registerMobileApi(deps: RegisterMobileApiDeps) {
       const baseUrl = getSafeBaseUrl(req);
       const welcomeRes = await onCustomerRegistered(user, baseUrl);
       const sessionTtl = getServerConfig().mobile.sessionTtlMs || MOBILE_SESSION_TTL_MS;
-      const session = createSession({
+      const session = await createPersistedSession({
         subjectId: user.id,
         email: user.email,
         kind: 'customer',
@@ -861,7 +873,7 @@ export function registerMobileApi(deps: RegisterMobileApiDeps) {
       const updated =
         (await userRepository.updateById(user.id, { lastLoginAt: new Date().toISOString() })) || user;
       const sessionTtl = getServerConfig().mobile.sessionTtlMs || MOBILE_SESSION_TTL_MS;
-      const session = createSession({
+      const session = await createPersistedSession({
         subjectId: updated.id,
         email: updated.email,
         kind: 'customer',
@@ -877,21 +889,25 @@ export function registerMobileApi(deps: RegisterMobileApiDeps) {
     }
   });
 
-  app.post('/api/v1/mobile/auth/refresh', authLimiter, requireCustomer, (req, res) => {
-    const user = (req as AuthenticatedCustomerRequest).customerUser;
-    revokeSession(req);
-    const sessionTtl = getServerConfig().mobile.sessionTtlMs || MOBILE_SESSION_TTL_MS;
-    const session = createSession({
-      subjectId: user.id,
-      email: user.email,
-      kind: 'customer',
-      ttlMs: sessionTtl,
-    });
-    res.json({
-      token: session.token,
-      expiresAt: new Date(session.expiresAt).toISOString(),
-      user: toPublicCustomer(user),
-    });
+  app.post('/api/v1/mobile/auth/refresh', authLimiter, requireCustomer, async (req, res, next) => {
+    try {
+      const user = (req as AuthenticatedCustomerRequest).customerUser;
+      await revokePersistedSession(req);
+      const sessionTtl = getServerConfig().mobile.sessionTtlMs || MOBILE_SESSION_TTL_MS;
+      const session = await createPersistedSession({
+        subjectId: user.id,
+        email: user.email,
+        kind: 'customer',
+        ttlMs: sessionTtl,
+      });
+      res.json({
+        token: session.token,
+        expiresAt: new Date(session.expiresAt).toISOString(),
+        user: toPublicCustomer(user),
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.get('/api/v1/mobile/auth/me', requireCustomer, async (req, res, next) => {
@@ -907,9 +923,13 @@ export function registerMobileApi(deps: RegisterMobileApiDeps) {
     }
   });
 
-  app.post('/api/v1/mobile/auth/logout', (req, res) => {
-    revokeSession(req);
-    res.json({ ok: true });
+  app.post('/api/v1/mobile/auth/logout', async (req, res, next) => {
+    try {
+      await revokePersistedSession(req);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.get('/api/v1/mobile/orders', requireCustomer, async (req, res, next) => {
@@ -934,7 +954,7 @@ export function registerMobileApi(deps: RegisterMobileApiDeps) {
         return;
       }
 
-      const session = getSessionFromRequest(req, 'customer');
+      const session = await resolveSessionFromRequest(req, 'customer');
       const isOwner =
         Boolean(session) &&
         (order.userId === session!.subjectId ||
@@ -1018,7 +1038,7 @@ export function registerMobileApi(deps: RegisterMobileApiDeps) {
         res.status(400).json({ error: 'Provide a valid pushToken (min 12 chars) and platform.' });
         return;
       }
-      const session = getSessionFromRequest(req, 'customer');
+      const session = await resolveSessionFromRequest(req, 'customer');
       const now = new Date().toISOString();
       await deviceTokenRepository.upsert({
         id: `dev-${crypto.randomUUID().slice(0, 8)}`,
@@ -1068,7 +1088,8 @@ export function registerMobileApi(deps: RegisterMobileApiDeps) {
         apiBaseUrl: baseUrl,
         openApiUrl: `${baseUrl}/api/v1/mobile/openapi.json`,
         configEndpointUrl: `${baseUrl}/api/v1/mobile/config`,
-        firebaseProjectId: integrations.firebaseProjectId || '',
+        authProvider: integrations.authProvider,
+        cloudinaryConfigured: integrations.cloudinaryConfigured,
         envApiKeyConfigured: Boolean(getServerConfig().mobile.apiKey),
         allowedOriginsConfigured: Boolean(getServerConfig().mobile.allowedOrigins),
         mobileConfig: mobileCfg,

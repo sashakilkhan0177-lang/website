@@ -1,10 +1,11 @@
 /**
- * MongoDB Atlas Connection Lifecycle, Real Ping Verification, Reconnection & Transaction Guard
+ * MongoDB Atlas Connection Lifecycle, Serverless Global Caching, Ping Verification & Transaction Guard
  *
  * SECURITY & HONESTY RULES:
  * - Never report "Connected" unless Mongoose readyState === 1 AND a live `ping` command succeeds.
  * - Never claim MongoDB transactions are active unless verified against a real replica set / sharded cluster.
  * - Never expose MONGODB_URI, credentials, hostnames, or private IP addresses in health payloads or errors.
+ * - Uses globalThis caching so Vercel Serverless containers reuse warm connections and coalesce concurrent cold starts.
  */
 
 import mongoose, { type ClientSession } from 'mongoose';
@@ -38,6 +39,25 @@ export interface TransactionContext {
   session?: ClientSession;
   usedNativeTransaction: boolean;
   registerRollback: (undo: () => Promise<void> | void) => void;
+}
+
+interface GlobalMongoCache {
+  connectPromise: Promise<boolean> | null;
+  indexesEnsured: boolean;
+}
+
+const globalForMongo = globalThis as typeof globalThis & {
+  __brelvanoMongo?: GlobalMongoCache;
+};
+
+function getGlobalMongoCache(): GlobalMongoCache {
+  if (!globalForMongo.__brelvanoMongo) {
+    globalForMongo.__brelvanoMongo = {
+      connectPromise: null,
+      indexesEnsured: false,
+    };
+  }
+  return globalForMongo.__brelvanoMongo;
 }
 
 export function sanitizeDatabaseError(err: unknown): string {
@@ -84,6 +104,7 @@ export class MongoLifecycleManager {
     });
     mongoose.connection.on('disconnected', () => {
       this.transactionsSupportedFlag = false;
+      getGlobalMongoCache().indexesEnsured = false;
       if (this.state !== 'error') {
         this.state = 'disconnected';
       }
@@ -105,7 +126,6 @@ export class MongoLifecycleManager {
         setName?: string;
         msg?: string;
       };
-      // MongoDB multi-document transactions require a Replica Set (`setName`) or mongos (`msg === 'isdbgrid'`)
       this.transactionsSupportedFlag = Boolean(hello?.setName || hello?.msg === 'isdbgrid');
     } catch {
       this.transactionsSupportedFlag = false;
@@ -117,6 +137,7 @@ export class MongoLifecycleManager {
     const cfg = getServerConfig();
     const uri = (overrideUri ?? cfg.database.mongodbUri).trim();
     const dbName = (overrideDbName ?? cfg.database.dbName) || 'brelvano';
+    const cache = getGlobalMongoCache();
 
     if (!uri) {
       this.state = 'disconnected';
@@ -127,39 +148,54 @@ export class MongoLifecycleManager {
 
     if (mongoose.connection.readyState === 1) {
       this.state = 'connected';
+      if (!cache.indexesEnsured) {
+        await this.ensureModelIndexes();
+        await this.detectReplicaSetSupport();
+      }
       return true;
+    }
+
+    if (cache.connectPromise) {
+      return cache.connectPromise;
     }
 
     this.attachListeners();
     this.state = 'connecting';
     this.lastError = null;
 
-    try {
-      await mongoose.connect(uri, {
-        dbName,
-        maxPoolSize: 10,
-        minPoolSize: 1,
-        serverSelectionTimeoutMS: 5000,
-        socketTimeoutMS: 30_000,
-        retryWrites: true,
-      });
+    cache.connectPromise = (async () => {
+      try {
+        await mongoose.connect(uri, {
+          dbName,
+          maxPoolSize: 10,
+          minPoolSize: 0,
+          serverSelectionTimeoutMS: 8000,
+          connectTimeoutMS: 8000,
+          socketTimeoutMS: 25_000,
+          retryWrites: true,
+        });
 
-      await this.ensureModelIndexes();
-      await this.detectReplicaSetSupport();
+        await this.ensureModelIndexes();
+        await this.detectReplicaSetSupport();
 
-      this.state = 'connected';
-      this.lastSuccessfulConnectionAt = new Date().toISOString();
-      this.lastHealthCheckAt = this.lastSuccessfulConnectionAt;
-      this.lastError = null;
-      this.reconnectAttempts = 0;
-      return true;
-    } catch (err) {
-      this.state = 'error';
-      this.transactionsSupportedFlag = false;
-      this.lastError = sanitizeDatabaseError(err);
-      this.lastHealthCheckAt = new Date().toISOString();
-      return false;
-    }
+        this.state = 'connected';
+        this.lastSuccessfulConnectionAt = new Date().toISOString();
+        this.lastHealthCheckAt = this.lastSuccessfulConnectionAt;
+        this.lastError = null;
+        this.reconnectAttempts = 0;
+        return true;
+      } catch (err) {
+        this.state = 'error';
+        this.transactionsSupportedFlag = false;
+        this.lastError = sanitizeDatabaseError(err);
+        this.lastHealthCheckAt = new Date().toISOString();
+        return false;
+      } finally {
+        cache.connectPromise = null;
+      }
+    })();
+
+    return cache.connectPromise;
   }
 
   async reconnect(overrideUri?: string, overrideDbName?: string): Promise<boolean> {
@@ -176,6 +212,8 @@ export class MongoLifecycleManager {
   }
 
   private async ensureModelIndexes(): Promise<void> {
+    const cache = getGlobalMongoCache();
+    if (cache.indexesEnsured) return;
     const models = Object.values(EXTENDED_MONGOOSE_MODELS);
     await Promise.all(
       models.map((m) =>
@@ -184,6 +222,7 @@ export class MongoLifecycleManager {
         }),
       ),
     );
+    cache.indexesEnsured = true;
   }
 
   get isConnected(): boolean {
@@ -355,18 +394,12 @@ export class MongoLifecycleManager {
     return Boolean(updated);
   }
 
-  /**
-   * Executes a multi-document operation inside a real MongoDB Replica Set transaction
-   * with automatic retry on transient conflicts, OR runs with explicit compensating
-   * rollback actions when connected to a standalone MongoDB / dev storage engine.
-   */
   async runTransaction<T>(
     work: (ctx: TransactionContext) => Promise<T>,
     options: { maxRetries?: number } = {},
   ): Promise<T> {
     const maxRetries = Math.max(0, options.maxRetries ?? 2);
 
-    // Path 1: Verified Replica Set / Atlas MongoDB native multi-document ACID transaction
     if (this.transactionsSupported) {
       let attempt = 0;
       while (true) {
@@ -377,9 +410,7 @@ export class MongoLifecycleManager {
             const ctx: TransactionContext = {
               session,
               usedNativeTransaction: true,
-              registerRollback: () => {
-                // Native MongoDB transaction rolls back automatically on throw
-              },
+              registerRollback: () => {},
             };
             result = await work(ctx);
           });
@@ -401,7 +432,6 @@ export class MongoLifecycleManager {
       }
     }
 
-    // Path 2: Compensating rollback transaction (standalone MongoDB or dev local adapter)
     const rollbackSteps: Array<() => Promise<void> | void> = [];
     const ctx: TransactionContext = {
       session: undefined,
@@ -414,26 +444,25 @@ export class MongoLifecycleManager {
     try {
       return await work(ctx);
     } catch (err) {
-      // Execute rollback steps in reverse LIFO order
       for (let i = rollbackSteps.length - 1; i >= 0; i -= 1) {
         try {
           await rollbackSteps[i]();
         } catch {
-          // Swallow individual rollback errors so all remaining compensating actions still run
+          // Continue rolling back remaining compensating actions
         }
       }
       throw err;
     }
   }
 
-  /**
-   * Legacy alias preserved for backward compatibility.
-   */
   async withTransactionIfSupported<T>(work: (session?: ClientSession) => Promise<T>): Promise<T> {
     return this.runTransaction((ctx) => work(ctx.session));
   }
 
   async disconnect(): Promise<void> {
+    const cache = getGlobalMongoCache();
+    cache.connectPromise = null;
+    cache.indexesEnsured = false;
     if (mongoose.connection.readyState !== 0) {
       await mongoose.disconnect();
     }

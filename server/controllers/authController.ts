@@ -4,8 +4,10 @@
 import { z } from 'zod';
 import {
   clearAdminSessionCookie,
-  revokeSession,
+  clearCustomerSessionCookie,
+  revokePersistedSession,
   setAdminSessionCookie,
+  setCustomerSessionCookie,
   stripDollarKeys,
 } from '../security';
 import { authService } from '../services/authService';
@@ -13,6 +15,7 @@ import type { AuthenticatedAdminRequest, AuthenticatedCustomerRequest } from '..
 import { asyncHandler, getSafeBaseUrl, HttpError, toPublicAdmin } from '../utils';
 import {
   addressSchema,
+  changePasswordSchema,
   claimAdminSchema,
   loginSchema,
   registerSchema,
@@ -29,6 +32,7 @@ export const authController = {
       return;
     }
     const result = await authService.registerCustomer(parsed.data, getSafeBaseUrl(req));
+    setCustomerSessionCookie(req, res, result.token);
     res.status(201).json(result);
   }),
 
@@ -40,6 +44,7 @@ export const authController = {
     }
     try {
       const result = await authService.loginCustomer(parsed.data, req.ip || 'unknown');
+      setCustomerSessionCookie(req, res, result.token);
       res.json(result);
     } catch (err) {
       if (err instanceof HttpError && err.statusCode === 429) {
@@ -50,14 +55,10 @@ export const authController = {
     }
   }),
 
-  exchangeFirebaseSession: asyncHandler(async (req, res) => {
-    const result = await authService.exchangeFirebaseSession(String(req.body?.idToken || ''));
-    res.json(result);
-  }),
-
   logout: asyncHandler(async (req, res) => {
-    revokeSession(req);
+    await revokePersistedSession(req);
     clearAdminSessionCookie(req, res);
+    clearCustomerSessionCookie(req, res);
     res.json({ ok: true });
   }),
 
@@ -81,10 +82,29 @@ export const authController = {
     res.json(result);
   }),
 
+  changePassword: asyncHandler(async (req, res) => {
+    const user = (req as AuthenticatedCustomerRequest).customerUser;
+    const parsed = changePasswordSchema.safeParse(stripDollarKeys(req.body));
+    if (!parsed.success) {
+      res
+        .status(400)
+        .json({ error: 'Provide your current password and a new password (min 6 chars).' });
+      return;
+    }
+    const result = await authService.changeCustomerPassword(user, parsed.data);
+    setCustomerSessionCookie(req, res, result.token);
+    res.json(result);
+  }),
+
   getCustomerMe: asyncHandler(async (req, res) => {
     const user = (req as AuthenticatedCustomerRequest).customerUser;
     const result = await authService.getCustomerMe(user);
     res.json(result);
+  }),
+
+  getCustomerWishlist: asyncHandler(async (req, res) => {
+    const user = (req as AuthenticatedCustomerRequest).customerUser;
+    res.json({ wishlistProductIds: user.wishlistProductIds || [] });
   }),
 
   updateCustomerWishlist: asyncHandler(async (req, res) => {

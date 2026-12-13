@@ -41,8 +41,19 @@ export {
   loginHistoryRepository,
   systemMetaRepository,
   popupRepository,
+  passwordResetRepository,
+  mediaRepository,
   type PersistedSessionDoc,
 } from './opsRepositories';
+
+export {
+  comboRepository,
+  wholesalerRepository,
+  purchaseRepository,
+  supplierPaymentRepository,
+  purchaseLotRepository,
+  orderStatusHistoryRepository,
+} from './erpRepositories';
 
 export const BRELVANO_REPOSITORIES = {
   users: 'userRepository',
@@ -65,4 +76,13 @@ export const BRELVANO_REPOSITORIES = {
   deviceTokens: 'deviceTokenRepository',
   sessions: 'sessionRepository',
   mobileApiKeys: 'mobileApiKeyRepository',
+} as const;
+
+export const BRELVANO_ERP_REPOSITORIES = {
+  combos: 'comboRepository',
+  wholesalers: 'wholesalerRepository',
+  purchases: 'purchaseRepository',
+  supplierPayments: 'supplierPaymentRepository',
+  purchaseLots: 'purchaseLotRepository',
+  orderStatusHistory: 'orderStatusHistoryRepository',
 } as const;

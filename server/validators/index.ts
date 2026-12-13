@@ -82,28 +82,67 @@ export const resetPasswordSchema = z.object({
   newPassword: z.string().min(6).max(120),
 });
 
-export const createOrderSchema = z.object({
-  shippingAddress: addressSchema,
-  billingAddress: addressSchema.optional(),
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1).max(120),
+  newPassword: z.string().min(6).max(120),
+});
+
+export const cartSyncSchema = z.object({
+  sessionId: z.string().min(4).max(120),
+  email: z.string().email().max(150).optional(),
   items: z
     .array(
       z.object({
-        productId: z.string(),
-        variantId: z.string(),
-        quantity: z.number().int().min(1).max(20),
+        productId: z.string().min(1).max(80),
+        productName: z.string().min(1).max(160),
+        variantId: z.string().min(1).max(80),
+        color: z.string().min(1).max(60),
+        size: z.string().min(1).max(40),
+        quantity: z.number().int().min(1).max(99),
+        unitPrice: z.number().min(0).max(10_000_000),
+        itemType: z.enum(['product', 'combo']).optional(),
+        comboId: z.string().max(80).optional(),
       }),
     )
-    .min(1),
-  couponCode: z.string().max(40).optional().nullable(),
-  paymentMethod: z.enum(['Cash on Delivery', 'bKash', 'Nagad', 'Card']),
-  paymentReference: z.string().max(120).optional(),
-  sessionId: z.string().max(120).optional(),
-  visitorId: z.string().max(120).optional(),
-  firstTouchSource: z.string().max(60).optional(),
-  lastTouchSource: z.string().max(60).optional(),
-  utmCampaign: z.string().max(120).optional(),
-  idempotencyKey: z.string().min(8).max(80).optional(),
+    .max(50),
 });
+
+export const createOrderSchema = z
+  .object({
+    shippingAddress: addressSchema,
+    billingAddress: addressSchema.optional(),
+    items: z
+      .array(
+        z.object({
+          productId: z.string(),
+          variantId: z.string(),
+          quantity: z.number().int().min(1).max(20),
+        }),
+      )
+      .default([]),
+    comboItems: z
+      .array(
+        z.object({
+          comboId: z.string().min(1).max(80),
+          quantity: z.number().int().min(1).max(20),
+        }),
+      )
+      .optional()
+      .default([]),
+    couponCode: z.string().max(40).optional().nullable(),
+    paymentMethod: z.enum(['Cash on Delivery', 'bKash', 'Nagad', 'Card']),
+    paymentReference: z.string().max(120).optional(),
+    customerNote: z.string().max(500).optional(),
+    sessionId: z.string().max(120).optional(),
+    visitorId: z.string().max(120).optional(),
+    firstTouchSource: z.string().max(60).optional(),
+    lastTouchSource: z.string().max(60).optional(),
+    utmCampaign: z.string().max(120).optional(),
+    idempotencyKey: z.string().min(8).max(80).optional(),
+  })
+  .refine((data) => (data.items?.length || 0) + (data.comboItems?.length || 0) >= 1, {
+    message: 'At least one product or combo item is required.',
+  });
 
 export const reviewSchema = z.object({
   customerName: z.string().min(2).max(80),
@@ -254,12 +293,153 @@ export const ORDER_STATUS_VALUES: OrderStatus[] = [
   'Pending',
   'Confirmed',
   'Processing',
+  'Packed',
   'Shipped',
+  'Out for Delivery',
   'Delivered',
   'Cancelled',
   'Returned',
   'Refunded',
 ];
+
+export const orderAdminUpdateSchema = z.object({
+  status: z.enum([
+    'New',
+    'Pending',
+    'Confirmed',
+    'Processing',
+    'Packed',
+    'Shipped',
+    'Out for Delivery',
+    'Delivered',
+    'Cancelled',
+    'Returned',
+    'Refunded',
+  ]),
+  courierName: z.string().max(80).optional(),
+  trackingCode: z.string().max(80).optional(),
+  trackingUrl: z.string().max(500).optional(),
+  estimatedDeliveryDate: z.string().max(60).optional().nullable(),
+  internalNote: z.string().max(1000).optional(),
+  note: z.string().max(400).optional(),
+});
+
+export const comboUpsertSchema = z.object({
+  name: z.string().trim().min(2).max(160),
+  slug: z.string().trim().min(2).max(180).optional(),
+  description: z.string().trim().max(3000).default(''),
+  image: z.string().trim().max(500).optional().default(''),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1).max(80),
+        variantId: z.string().min(1).max(80),
+        quantity: z.number().int().min(1).max(50),
+      }),
+    )
+    .min(1)
+    .max(25),
+  discountedPrice: z.number().min(0).max(10_000_000),
+  active: z.boolean().optional().default(true),
+  featured: z.boolean().optional().default(false),
+  startsAt: z.string().max(60).optional().nullable(),
+  endsAt: z.string().max(60).optional().nullable(),
+});
+
+export const wholesalerUpsertSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  companyName: z.string().trim().max(160).optional(),
+  contactPerson: z.string().trim().max(100).optional(),
+  phone: z.string().trim().min(6).max(30),
+  whatsappNumber: z.string().trim().max(30).optional().default(''),
+  email: z.string().trim().max(150).optional().default(''),
+  facebookUrl: z.string().trim().max(300).optional().default(''),
+  address: z.string().trim().max(300).optional().default('Dhaka, Bangladesh'),
+  paymentTerms: z.string().trim().max(120).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  active: z.boolean().optional().default(true),
+});
+
+export const purchaseUpsertSchema = z.object({
+  wholesalerId: z.string().min(2).max(80),
+  invoiceNumber: z.string().trim().max(80).optional(),
+  purchaseDate: z.string().max(60).optional(),
+  expectedDeliveryDate: z.string().max(60).optional(),
+  status: z.enum(['Draft', 'Pending']).optional(),
+  additionalCost: z.number().min(0).max(10_000_000).optional().default(0),
+  paidAmount: z.number().min(0).max(10_000_000).optional().default(0),
+  paymentMethod: z
+    .enum(['Cash', 'Bank Transfer', 'bKash', 'Nagad', 'Cheque', 'Other'])
+    .optional(),
+  paymentReference: z.string().trim().max(120).optional(),
+  invoiceAttachment: z.string().trim().max(500).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1).max(80),
+        variantId: z.string().min(1).max(80),
+        orderedQuantity: z.number().int().min(1).max(100_000),
+        unitCost: z.number().min(0).max(10_000_000),
+        note: z.string().trim().max(240).optional(),
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+
+export const purchasePatchSchema = z.object({
+  status: z.enum(['Draft', 'Pending', 'Cancelled']).optional(),
+  additionalCost: z.number().min(0).max(10_000_000).optional(),
+  invoiceNumber: z.string().trim().max(80).optional(),
+  invoiceAttachment: z.string().trim().max(500).optional(),
+  notes: z.string().trim().max(1000).optional(),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1).max(80),
+        variantId: z.string().min(1).max(80),
+        orderedQuantity: z.number().int().min(1).max(100_000),
+        unitCost: z.number().min(0).max(10_000_000),
+        note: z.string().trim().max(240).optional(),
+      }),
+    )
+    .min(1)
+    .max(100)
+    .optional(),
+});
+
+export const receivePurchaseSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        variantId: z.string().min(1).max(80),
+        quantity: z.number().int().min(0).max(100_000),
+      }),
+    )
+    .optional(),
+  note: z.string().trim().max(300).optional(),
+});
+
+export const supplierPaymentSchema = z.object({
+  purchaseId: z.string().max(80).optional(),
+  amount: z.number().positive().max(100_000_000),
+  paymentMethod: z.enum(['Cash', 'Bank Transfer', 'bKash', 'Nagad', 'Cheque', 'Other']),
+  reference: z.string().trim().max(120).optional(),
+  note: z.string().trim().max(300).optional(),
+  paymentDate: z.string().max(60).optional(),
+});
+
+export const inventoryMovementSchema = z.object({
+  productId: z.string().min(1).max(80),
+  variantId: z.string().min(1).max(80),
+  transactionType: z.enum(['Stock Adjustment', 'Damaged Stock', 'Supplier Return']),
+  quantity: z.number().int().min(1).max(100_000),
+  direction: z.enum(['add', 'deduct']).optional(),
+  wholesalerId: z.string().max(80).optional(),
+  reason: z.string().trim().max(200).optional(),
+  notes: z.string().trim().max(400).optional(),
+});
 
 export const ALLOWED_REPORT_TYPES = new Set([
   'sales',

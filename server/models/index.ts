@@ -62,7 +62,6 @@ const productVariantSubSchema = new Schema(
 const userSchema = new Schema(
   {
     id: { type: String, required: true, unique: true, index: true },
-    firebaseUid: { type: String, sparse: true, index: true },
     name: { type: String, required: true, trim: true, maxlength: 100 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     phone: { type: String, trim: true, maxlength: 30, default: '' },
@@ -171,6 +170,7 @@ const orderSchema = new Schema(
     shippingAddress: { type: addressSubSchema, required: true },
     billingAddress: { type: addressSubSchema, required: true },
     items: { type: [Schema.Types.Mixed], required: true },
+    comboDetails: { type: [Schema.Types.Mixed], default: [] },
     subtotal: { type: Number, required: true, min: 0 },
     discountAmount: { type: Number, default: 0, min: 0 },
     couponCode: { type: String, default: null },
@@ -198,7 +198,9 @@ const orderSchema = new Schema(
         'Pending',
         'Confirmed',
         'Processing',
+        'Packed',
         'Shipped',
+        'Out for Delivery',
         'Delivered',
         'Cancelled',
         'Returned',
@@ -210,6 +212,14 @@ const orderSchema = new Schema(
     deliveryZone: { type: String, enum: ['Inside Dhaka', 'Outside Dhaka'], required: true },
     courierName: { type: String, default: 'Steadfast Express' },
     trackingCode: { type: String, required: true, index: true },
+    trackingUrl: { type: String },
+    shippedAt: { type: String },
+    deliveredAt: { type: String },
+    estimatedDeliveryDate: { type: String },
+    customerNote: { type: String, maxlength: 500 },
+    internalNote: { type: String, maxlength: 1000 },
+    inventoryDeducted: { type: Boolean, default: true },
+    inventoryRestocked: { type: Boolean, default: false },
     sessionId: { type: String, index: true },
     firstTouchSource: { type: String, default: 'Direct Traffic' },
     lastTouchSource: { type: String, default: 'Direct Traffic' },
@@ -221,6 +231,7 @@ const orderSchema = new Schema(
 );
 orderSchema.index({ status: 1, createdAt: -1 });
 orderSchema.index({ customerEmail: 1, createdAt: -1 });
+orderSchema.index({ customerPhone: 1, createdAt: -1 });
 
 // 6. payments
 const paymentSchema = new Schema(
@@ -385,10 +396,33 @@ const inventoryTransactionSchema = new Schema(
     newStock: { type: Number, required: true, min: 0 },
     reason: { type: String, required: true },
     actor: { type: String, required: true },
+    transactionType: {
+      type: String,
+      enum: [
+        'Purchase Received',
+        'Customer Sale',
+        'Combo Sale',
+        'Customer Return',
+        'Order Cancellation',
+        'Stock Adjustment',
+        'Damaged Stock',
+        'Supplier Return',
+      ],
+      index: true,
+    },
+    quantityAdded: { type: Number, min: 0 },
+    quantityDeducted: { type: Number, min: 0 },
+    relatedOrderId: { type: String, index: true },
+    relatedPurchaseId: { type: String, index: true },
+    relatedComboId: { type: String, index: true },
+    wholesalerId: { type: String, index: true },
+    unitCost: { type: Number, min: 0 },
+    notes: { type: String, maxlength: 500 },
   },
   { timestamps: true, collection: 'inventoryTransactions' },
 );
 inventoryTransactionSchema.index({ productId: 1, variantId: 1, createdAt: -1 });
+inventoryTransactionSchema.index({ transactionType: 1, createdAt: -1 });
 
 // 15. campaigns
 const campaignSchema = new Schema(
@@ -474,6 +508,7 @@ const deviceTokenSchema = new Schema(
 // 18. sessions (auto-purged at expiresAt via MongoDB TTL index)
 const sessionSchema = new Schema(
   {
+    sid: { type: String, index: true },
     tokenHash: { type: String, required: true, unique: true, index: true },
     subjectId: { type: String, required: true, index: true },
     email: { type: String, required: true, lowercase: true },
@@ -600,6 +635,191 @@ const systemMetaSchema = new Schema(
   { timestamps: true, collection: 'systemMeta' },
 );
 
+const passwordResetTokenSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    email: { type: String, required: true, lowercase: true, trim: true, index: true },
+    tokenHash: { type: String, required: true, unique: true, index: true },
+    expiresAt: { type: Date, required: true, expires: 0 },
+  },
+  { timestamps: true, collection: 'passwordResetTokens' },
+);
+
+const mediaAssetSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    publicId: { type: String, sparse: true, index: true },
+    url: { type: String, required: true },
+    secureUrl: { type: String, required: true },
+    mime: { type: String, required: true },
+    bytes: { type: Number, required: true, min: 0 },
+    width: { type: Number },
+    height: { type: Number },
+    format: { type: String },
+    folder: { type: String },
+    storageProvider: { type: String, enum: ['cloudinary', 'local'], required: true },
+    uploadedBy: { type: String, required: true },
+    createdAt: { type: String, required: true },
+  },
+  { collection: 'mediaAssets' },
+);
+
+const comboItemSubSchema = new Schema(
+  {
+    productId: { type: String, required: true },
+    variantId: { type: String, required: true },
+    quantity: { type: Number, required: true, min: 1 },
+    productName: { type: String },
+    variantLabel: { type: String },
+    sku: { type: String },
+  },
+  { _id: false },
+);
+
+const comboSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 160 },
+    slug: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    description: { type: String, default: '', maxlength: 3000 },
+    image: { type: String, default: '' },
+    items: { type: [comboItemSubSchema], required: true },
+    regularPrice: { type: Number, required: true, min: 0 },
+    discountedPrice: { type: Number, required: true, min: 0 },
+    discountPercentage: { type: Number, default: 0, min: 0, max: 100 },
+    active: { type: Boolean, default: true, index: true },
+    featured: { type: Boolean, default: false, index: true },
+    startsAt: { type: String, default: null },
+    endsAt: { type: String, default: null },
+    deletedAt: { type: Date, default: null, index: true },
+  },
+  { timestamps: true, collection: 'combos' },
+);
+
+const wholesalerSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    name: { type: String, required: true, trim: true, maxlength: 120, index: true },
+    companyName: { type: String, required: true, trim: true, maxlength: 160, index: true },
+    contactPerson: { type: String, trim: true, maxlength: 120 },
+    phone: { type: String, required: true, trim: true, maxlength: 40, index: true },
+    whatsappNumber: { type: String, trim: true, maxlength: 40 },
+    facebookUrl: { type: String, trim: true, maxlength: 300 },
+    email: { type: String, trim: true, lowercase: true, maxlength: 150 },
+    address: { type: String, required: true, trim: true, maxlength: 300 },
+    paymentTerms: { type: String, trim: true, maxlength: 160 },
+    notes: { type: String, trim: true, maxlength: 1000 },
+    active: { type: Boolean, default: true, index: true },
+  },
+  { timestamps: true, collection: 'wholesalers' },
+);
+
+const purchaseItemSubSchema = new Schema(
+  {
+    productId: { type: String, required: true },
+    variantId: { type: String, required: true },
+    productName: { type: String, required: true },
+    sku: { type: String, required: true },
+    color: { type: String, required: true },
+    size: { type: String, required: true },
+    orderedQuantity: { type: Number, required: true, min: 1 },
+    receivedQuantity: { type: Number, default: 0, min: 0 },
+    unitCost: { type: Number, required: true, min: 0 },
+    totalCost: { type: Number, required: true, min: 0 },
+    note: { type: String, maxlength: 300 },
+  },
+  { _id: false },
+);
+
+const purchaseSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    purchaseNumber: { type: String, required: true, unique: true, uppercase: true, trim: true, index: true },
+    invoiceNumber: { type: String, trim: true, maxlength: 80 },
+    wholesalerId: { type: String, required: true, index: true },
+    wholesalerName: { type: String, required: true, trim: true },
+    purchaseDate: { type: String, required: true, index: true },
+    expectedDeliveryDate: { type: String },
+    items: { type: [purchaseItemSubSchema], required: true },
+    additionalCost: { type: Number, default: 0, min: 0 },
+    subtotal: { type: Number, required: true, min: 0 },
+    totalCost: { type: Number, required: true, min: 0 },
+    status: {
+      type: String,
+      enum: ['Draft', 'Pending', 'Partially Received', 'Received', 'Cancelled'],
+      default: 'Draft',
+      index: true,
+    },
+    invoiceAttachment: { type: String },
+    notes: { type: String, maxlength: 1000 },
+    receiveLogs: { type: [Schema.Types.Mixed], default: [] },
+    createdBy: { type: String, required: true },
+  },
+  { timestamps: true, collection: 'purchases' },
+);
+purchaseSchema.index({ wholesalerId: 1, purchaseDate: -1 });
+
+const supplierPaymentSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    wholesalerId: { type: String, required: true, index: true },
+    purchaseId: { type: String, index: true },
+    purchaseNumber: { type: String },
+    amount: { type: Number, required: true, min: 0 },
+    paymentMethod: {
+      type: String,
+      enum: ['Cash', 'Bank Transfer', 'bKash', 'Nagad', 'Cheque', 'Other'],
+      required: true,
+    },
+    reference: { type: String, maxlength: 120 },
+    paymentDate: { type: String, required: true, index: true },
+    note: { type: String, maxlength: 400 },
+    recordedBy: { type: String, required: true },
+  },
+  { timestamps: true, collection: 'supplierPayments' },
+);
+
+const purchaseLotSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    purchaseId: { type: String, required: true, index: true },
+    purchaseNumber: { type: String, required: true },
+    wholesalerId: { type: String, required: true, index: true },
+    wholesalerName: { type: String, required: true },
+    productId: { type: String, required: true, index: true },
+    variantId: { type: String, required: true, index: true },
+    sku: { type: String, required: true },
+    unitCost: { type: Number, required: true, min: 0 },
+    originalQuantity: { type: Number, required: true, min: 1 },
+    remainingQuantity: { type: Number, required: true, min: 0 },
+    soldQuantity: { type: Number, default: 0, min: 0 },
+    returnedQuantity: { type: Number, default: 0, min: 0 },
+    receivedAt: { type: String, required: true, index: true },
+  },
+  { collection: 'purchaseLots' },
+);
+purchaseLotSchema.index({ variantId: 1, remainingQuantity: 1, receivedAt: 1 });
+
+const orderStatusHistorySchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    orderId: { type: String, required: true, index: true },
+    orderNumber: { type: String, required: true, index: true },
+    previousStatus: { type: String },
+    status: { type: String, required: true },
+    note: { type: String },
+    adminEmail: { type: String },
+    adminName: { type: String },
+    adminRole: { type: String },
+    courierName: { type: String },
+    trackingCode: { type: String },
+    trackingUrl: { type: String },
+    timestamp: { type: String, required: true, index: true },
+  },
+  { collection: 'orderStatusHistory' },
+);
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function getOrCreateModel(name: string, schema: Schema): Model<any> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -630,7 +850,7 @@ export const DeviceTokenModel = getOrCreateModel('DeviceToken', deviceTokenSchem
 export const SessionModel = getOrCreateModel('Session', sessionSchema);
 export const MobileApiKeyModel = getOrCreateModel('MobileApiKey', mobileApiKeySchema);
 
-// Operational support models
+// Operational support & ERP models
 export const AdminUserModel = getOrCreateModel('AdminUser', adminUserSchema);
 export const TrafficEventModel = getOrCreateModel('TrafficEvent', trafficEventSchema);
 export const AnalyticsEventModel = getOrCreateModel('AnalyticsEvent', analyticsEventSchema);
@@ -640,6 +860,17 @@ export const NewsletterSubscriberModel = getOrCreateModel(
 );
 export const LoginHistoryModel = getOrCreateModel('LoginHistory', loginHistorySchema);
 export const SystemMetaModel = getOrCreateModel('SystemMeta', systemMetaSchema);
+export const PasswordResetTokenModel = getOrCreateModel(
+  'PasswordResetToken',
+  passwordResetTokenSchema,
+);
+export const MediaAssetModel = getOrCreateModel('MediaAsset', mediaAssetSchema);
+export const ComboModel = getOrCreateModel('Combo', comboSchema);
+export const WholesalerModel = getOrCreateModel('Wholesaler', wholesalerSchema);
+export const PurchaseModel = getOrCreateModel('Purchase', purchaseSchema);
+export const SupplierPaymentModel = getOrCreateModel('SupplierPayment', supplierPaymentSchema);
+export const PurchaseLotModel = getOrCreateModel('PurchaseLot', purchaseLotSchema);
+export const OrderStatusHistoryModel = getOrCreateModel('OrderStatusHistory', orderStatusHistorySchema);
 
 export const ALL_MONGOOSE_MODELS = {
   users: UserModel,
@@ -672,4 +903,12 @@ export const EXTENDED_MONGOOSE_MODELS = {
   newsletterSubscribers: NewsletterSubscriberModel,
   loginHistory: LoginHistoryModel,
   systemMeta: SystemMetaModel,
+  passwordResetTokens: PasswordResetTokenModel,
+  mediaAssets: MediaAssetModel,
+  combos: ComboModel,
+  wholesalers: WholesalerModel,
+  purchases: PurchaseModel,
+  supplierPayments: SupplierPaymentModel,
+  purchaseLots: PurchaseLotModel,
+  orderStatusHistory: OrderStatusHistoryModel,
 } as const;

@@ -8,7 +8,6 @@
  * - Production mode strictly prohibits silent fallback to local JSON file storage.
  */
 
-import crypto from 'crypto';
 import { z } from 'zod';
 
 const optionalUrl = z
@@ -36,10 +35,10 @@ const envSchema = z.object({
   MONGODB_DB_NAME: z.string().trim().min(1).max(64).default('brelvano'),
   ALLOW_LOCAL_DEV_STORAGE: z.string().trim().default(''),
 
-  FIREBASE_PROJECT_ID: z.string().trim().default(''),
-  FIREBASE_CLIENT_EMAIL: z.string().trim().default(''),
-  FIREBASE_PRIVATE_KEY: z.string().default(''),
-  FIREBASE_STORAGE_BUCKET: z.string().trim().default(''),
+  CLOUDINARY_CLOUD_NAME: z.string().trim().default(''),
+  CLOUDINARY_API_KEY: z.string().trim().default(''),
+  CLOUDINARY_API_SECRET: z.string().trim().default(''),
+  CLOUDINARY_UPLOAD_FOLDER: z.string().trim().default('brelvano/products'),
 
   RESEND_API_KEY: z.string().trim().default(''),
   EMAIL_FROM: z.string().trim().default(''),
@@ -103,8 +102,8 @@ const envSchema = z.object({
   GSC_VERIFICATION_CODE: z.string().trim().default(''),
 });
 
-// Ephemeral in-memory fallback signing key when JWT_SECRET / SESSION_SECRET is not set
-const EPHEMERAL_SIGNING_SECRET = crypto.randomBytes(32).toString('hex');
+// Static dev-only signing secret; strictly NEVER used when NODE_ENV === 'production'.
+const DEV_ONLY_SIGNING_SECRET = 'brelvano-local-dev-session-secret-not-for-production';
 
 function parseBoolFlag(raw: string, fallback = true): boolean {
   const clean = raw.trim().toLowerCase();
@@ -162,8 +161,16 @@ export function validateServerEnv(rawEnv: NodeJS.ProcessEnv = process.env): EnvV
     warnings.push('RESEND_API_KEY is not configured — transactional emails will be logged locally.');
   }
 
+  if (!data.CLOUDINARY_CLOUD_NAME || !data.CLOUDINARY_API_KEY || !data.CLOUDINARY_API_SECRET) {
+    warnings.push(
+      'Cloudinary credentials (CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET) are not configured — production image uploads will return HTTP 503.',
+    );
+  }
+
   if (isProduction && !data.JWT_SECRET && !data.SESSION_SECRET) {
-    warnings.push('JWT_SECRET / SESSION_SECRET is not set — using ephemeral per-process signing key.');
+    warnings.push(
+      'JWT_SECRET / SESSION_SECRET is required in production for authentication session signing.',
+    );
   }
 
   if (data.ENCRYPTION_KEY && data.ENCRYPTION_KEY.length < 32) {
@@ -179,12 +186,14 @@ export function getServerConfig(rawEnv: NodeJS.ProcessEnv = process.env) {
   const isProduction = e.NODE_ENV === 'production';
 
   // Local file storage is strictly prohibited in production.
-  // In development/test, it is permitted only when explicitly enabled (defaults to true in dev/test when MONGODB_URI is unset).
   const allowLocalDevStorage = !isProduction && parseBoolFlag(e.ALLOW_LOCAL_DEV_STORAGE, true);
 
   const combinedOrigins = [e.ALLOWED_ORIGINS, e.MOBILE_ALLOWED_ORIGINS, e.FRONTEND_URL]
     .filter(Boolean)
     .join(',');
+
+  const configuredSessionSecret = e.SESSION_SECRET || e.JWT_SECRET || '';
+  const configuredJwtSecret = e.JWT_SECRET || e.SESSION_SECRET || '';
 
   return {
     app: {
@@ -194,25 +203,29 @@ export function getServerConfig(rawEnv: NodeJS.ProcessEnv = process.env) {
       port: e.PORT,
       nodeEnv: e.NODE_ENV,
       isProduction,
-      isVercel: Boolean(rawEnv.VERCEL),
+      isVercel: rawEnv.VERCEL === '1' || rawEnv.VERCEL === 'true',
     },
     database: {
       mongodbUri: e.MONGODB_URI,
       dbName: e.MONGODB_DB_NAME || 'brelvano',
       allowLocalDevStorage,
     },
-    firebase: {
-      projectId: e.FIREBASE_PROJECT_ID,
-      clientEmail: e.FIREBASE_CLIENT_EMAIL,
-      privateKey: e.FIREBASE_PRIVATE_KEY ? e.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n') : '',
-      storageBucket: e.FIREBASE_STORAGE_BUCKET,
+    cloudinary: {
+      cloudName: e.CLOUDINARY_CLOUD_NAME,
+      apiKey: e.CLOUDINARY_API_KEY,
+      apiSecret: e.CLOUDINARY_API_SECRET,
+      uploadFolder: e.CLOUDINARY_UPLOAD_FOLDER || 'brelvano/products',
+      configured: Boolean(e.CLOUDINARY_CLOUD_NAME && e.CLOUDINARY_API_KEY && e.CLOUDINARY_API_SECRET),
     },
     security: {
       adminEmail: e.ADMIN_EMAIL.toLowerCase(),
       adminPassword: e.ADMIN_PASSWORD,
       adminPasscode: e.ADMIN_PASSCODE,
-      jwtSecret: e.JWT_SECRET || e.SESSION_SECRET || EPHEMERAL_SIGNING_SECRET,
-      sessionSecret: e.SESSION_SECRET || e.JWT_SECRET || EPHEMERAL_SIGNING_SECRET,
+      jwtSecret: isProduction ? configuredJwtSecret : configuredJwtSecret || DEV_ONLY_SIGNING_SECRET,
+      sessionSecret: isProduction
+        ? configuredSessionSecret
+        : configuredSessionSecret || DEV_ONLY_SIGNING_SECRET,
+      sessionSecretConfigured: Boolean(configuredSessionSecret),
       encryptionKey: e.ENCRYPTION_KEY,
       rateLimitWindowMs: e.RATE_LIMIT_WINDOW_MS,
       rateLimitMaxRequests: e.RATE_LIMIT_MAX_REQUESTS,
@@ -269,6 +282,9 @@ export function getConfigStatusSummary(rawEnv: NodeJS.ProcessEnv = process.env) 
     mongodbConfigured: Boolean(cfg.database.mongodbUri),
     mongodbDbName: cfg.database.dbName,
     allowLocalDevStorage: cfg.database.allowLocalDevStorage,
+    cloudinaryConfigured: cfg.cloudinary.configured,
+    cloudinaryCloudName: cfg.cloudinary.cloudName,
+    sessionSecretConfigured: cfg.security.sessionSecretConfigured,
     redisConfigured: cfg.redis.configured,
     adminEnvPasscodeSet: Boolean(cfg.security.adminPasscode),
     adminEnvCredentialsSet: Boolean(cfg.security.adminEmail && cfg.security.adminPassword),
@@ -282,8 +298,5 @@ export function getConfigStatusSummary(rawEnv: NodeJS.ProcessEnv = process.env) 
     tiktokPixelConfigured: Boolean(cfg.analytics.tiktokPixelId),
     mobileAllowedOriginsConfigured: Boolean(cfg.mobile.allowedOrigins),
     mobileEnvApiKeyConfigured: Boolean(cfg.mobile.apiKey),
-    firebaseAdminCredentialsConfigured: Boolean(
-      cfg.firebase.projectId && cfg.firebase.clientEmail && cfg.firebase.privateKey,
-    ),
   };
 }

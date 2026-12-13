@@ -11,7 +11,8 @@ interface MobileSummaryResponse {
   apiBaseUrl: string;
   openApiUrl: string;
   configEndpointUrl: string;
-  firebaseProjectId: string;
+  authProvider: 'mongodb';
+  cloudinaryConfigured: boolean;
   envApiKeyConfigured: boolean;
   allowedOriginsConfigured: boolean;
   mobileConfig: MobileAppConfig;
@@ -159,7 +160,8 @@ export function MobileAppConnectorSection({ onSettingsSaved }: MobileAppConnecto
       brand: 'Brelvano',
       apiBaseUrl: summary.apiBaseUrl,
       apiVersion: 'v1',
-      firebaseProjectId: summary.firebaseProjectId || null,
+      authProvider: summary.authProvider || 'mongodb',
+      cloudinaryConfigured: summary.cloudinaryConfigured,
       deepLinkScheme: config.deepLinkScheme,
       androidPackageName: config.androidPackageName,
       iosBundleId: config.iosBundleId,
@@ -190,7 +192,7 @@ export function MobileAppConnectorSection({ onSettingsSaved }: MobileAppConnecto
             <span>Mobile App Backend Connector (Android · iOS · Flutter · React Native)</span>
           </h3>
           <p className="text-xs text-neutral-400 mt-1">
-            Connect any mobile app directly to this same Brelvano backend, live inventory, Firebase project, customer sessions, push device registry, and downloadable virtual receipts.
+            Connect any mobile app directly to this same Brelvano backend, live inventory, MongoDB auth &amp; customer sessions, push device registry, and downloadable virtual receipts.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -254,9 +256,9 @@ export function MobileAppConnectorSection({ onSettingsSaved }: MobileAppConnecto
           </div>
         </div>
         <div className="bg-[#0B0B0B] border border-white/10 p-3 rounded-sm">
-          <p className="text-neutral-400">Shared Firebase &amp; Push Devices</p>
+          <p className="text-neutral-400">Shared Auth &amp; Push Devices</p>
           <p className="font-mono text-emerald-400 mt-1 truncate">
-            {summary.firebaseProjectId || 'Not linked'} · {summary.totalDevices} devices
+            {summary.authProvider?.toUpperCase() || 'MONGODB'} Auth · {summary.totalDevices} devices
           </p>
         </div>
       </div>

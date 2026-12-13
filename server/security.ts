@@ -1,30 +1,18 @@
+/**
+ * Security, Password Hashing (bcryptjs + scrypt legacy), Signed HMAC + MongoDB Sessions,
+ * HTTP-only Cookies, CSRF Verification & Input Sanitization (`server/security.ts`)
+ */
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { NextFunction, Request, Response } from 'express';
+import { getServerConfig } from '../config/env';
 import type { AdminRole } from '../src/shared/types';
+import { resolveActiveStorageMode, sessionRepository } from './repositories';
+import { HttpError } from './utils';
+import { hashPassword, verifyPassword } from './utils/passwords';
 
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `scrypt:${salt}:${derived}`;
-}
-
-export function verifyPassword(password: string, storedHash: string): boolean {
-  if (!storedHash || !storedHash.startsWith('scrypt:')) return false;
-  const parts = storedHash.split(':');
-  if (parts.length !== 3) return false;
-  const [, salt, hashHex] = parts;
-  if (!salt || !hashHex) return false;
-  try {
-    const derived = crypto.scryptSync(password, salt, 64);
-    const expected = Buffer.from(hashHex, 'hex');
-    if (derived.length !== expected.length) return false;
-    return crypto.timingSafeEqual(derived, expected);
-  } catch {
-    return false;
-  }
-}
+export { hashPassword, verifyPassword };
 
 export function safeEqualString(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -34,6 +22,7 @@ export function safeEqualString(a: string, b: string): boolean {
 }
 
 export interface SessionRecord {
+  sid?: string;
   token: string;
   subjectId: string;
   email: string;
@@ -44,6 +33,7 @@ export interface SessionRecord {
 }
 
 interface StoredSessionRecord {
+  sid?: string;
   tokenHash: string;
   subjectId: string;
   email: string;
@@ -51,6 +41,16 @@ interface StoredSessionRecord {
   role?: AdminRole;
   createdAt: number;
   expiresAt: number;
+}
+
+interface SignedTokenClaims {
+  sid: string;
+  sub: string;
+  email: string;
+  kind: 'customer' | 'admin';
+  role?: AdminRole;
+  iat: number;
+  exp: number;
 }
 
 export function hashSessionToken(rawToken: string): string {
@@ -80,36 +80,100 @@ export function maskPersonName(name: string): string {
     .join(' ');
 }
 
-import { getServerConfig } from '../config/env';
-
 const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+export const MOBILE_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
 const MAX_ACTIVE_SESSIONS = 2000;
 const SESSIONS_DIR = path.resolve(process.cwd(), 'data');
 const SESSIONS_FILE = path.join(SESSIONS_DIR, '.sessions.json');
 const sessions = new Map<string, StoredSessionRecord>();
 
 export const ADMIN_SESSION_COOKIE_NAME = 'brv_admin_session';
+export const CUSTOMER_SESSION_COOKIE_NAME = 'brv_customer_session';
 
-function getCookieSecret(): string {
-  return getServerConfig().security.sessionSecret;
+function getSigningSecret(): string {
+  const cfg = getServerConfig();
+  const secret = cfg.security.sessionSecret || cfg.security.jwtSecret;
+  if (!secret) {
+    throw new HttpError(
+      503,
+      'Authentication signing secret is not configured on the server.',
+      'SESSION_SECRET_MISSING',
+    );
+  }
+  return secret;
+}
+
+function signSessionClaims(claims: SignedTokenClaims): string {
+  const payloadB64 = Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url');
+  const sigHex = crypto
+    .createHmac('sha256', getSigningSecret())
+    .update(payloadB64)
+    .digest('base64url');
+  return `${payloadB64}.${sigHex}`;
+}
+
+export function verifySignedSessionClaims(token: string): SignedTokenClaims | null {
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return null;
+  const payloadB64 = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (!payloadB64 || !sig) return null;
+
+  let secret = '';
+  try {
+    secret = getSigningSecret();
+  } catch {
+    return null;
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', secret)
+    .update(payloadB64)
+    .digest('base64url');
+  if (!safeEqualString(sig, expectedSig)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8')) as Partial<SignedTokenClaims>;
+    if (
+      !parsed ||
+      typeof parsed.sub !== 'string' ||
+      typeof parsed.email !== 'string' ||
+      (parsed.kind !== 'customer' && parsed.kind !== 'admin') ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp <= Date.now()
+    ) {
+      return null;
+    }
+    return parsed as SignedTokenClaims;
+  } catch {
+    return null;
+  }
 }
 
 export function signCookieToken(rawToken: string): string {
   const sig = crypto
-    .createHmac('sha256', getCookieSecret())
+    .createHmac('sha256', getSigningSecret())
     .update(rawToken)
     .digest('hex');
   return `${rawToken}.${sig}`;
 }
 
 export function verifySignedCookieToken(cookieValue: string): string | null {
-  const dotIdx = cookieValue.indexOf('.');
-  if (dotIdx <= 0) return null;
-  const rawToken = cookieValue.slice(0, dotIdx);
-  const sig = cookieValue.slice(dotIdx + 1);
+  const lastDot = cookieValue.lastIndexOf('.');
+  if (lastDot <= 0) return null;
+  const rawToken = cookieValue.slice(0, lastDot);
+  const sig = cookieValue.slice(lastDot + 1);
   if (!rawToken || !sig) return null;
+
+  let secret = '';
+  try {
+    secret = getSigningSecret();
+  } catch {
+    return null;
+  }
+
   const expected = crypto
-    .createHmac('sha256', getCookieSecret())
+    .createHmac('sha256', secret)
     .update(rawToken)
     .digest('hex');
   return safeEqualString(sig, expected) ? rawToken : null;
@@ -139,12 +203,18 @@ function isHttpsRequest(req: Request): boolean {
   return req.secure || xfProto.includes('https') || origin.startsWith('https://');
 }
 
-export function setAdminSessionCookie(req: Request, res: Response, rawToken: string): void {
+function appendSessionCookie(
+  req: Request,
+  res: Response,
+  cookieName: string,
+  rawToken: string,
+  ttlMs = SESSION_TTL_MS,
+): void {
   const signedValue = signCookieToken(rawToken);
   const httpsReq = isHttpsRequest(req);
-  const maxAgeSeconds = Math.floor(SESSION_TTL_MS / 1000);
+  const maxAgeSeconds = Math.floor(ttlMs / 1000);
   const parts = [
-    `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(signedValue)}`,
+    `${cookieName}=${encodeURIComponent(signedValue)}`,
     'Path=/',
     'HttpOnly',
     `Max-Age=${maxAgeSeconds}`,
@@ -156,10 +226,10 @@ export function setAdminSessionCookie(req: Request, res: Response, rawToken: str
   res.append('Set-Cookie', parts.join('; '));
 }
 
-export function clearAdminSessionCookie(req: Request, res: Response): void {
+function expireSessionCookie(req: Request, res: Response, cookieName: string): void {
   const httpsReq = isHttpsRequest(req);
   const parts = [
-    `${ADMIN_SESSION_COOKIE_NAME}=`,
+    `${cookieName}=`,
     'Path=/',
     'HttpOnly',
     'Max-Age=0',
@@ -172,7 +242,34 @@ export function clearAdminSessionCookie(req: Request, res: Response): void {
   res.append('Set-Cookie', parts.join('; '));
 }
 
+export function setAdminSessionCookie(req: Request, res: Response, rawToken: string): void {
+  appendSessionCookie(req, res, ADMIN_SESSION_COOKIE_NAME, rawToken, SESSION_TTL_MS);
+}
+
+export function clearAdminSessionCookie(req: Request, res: Response): void {
+  expireSessionCookie(req, res, ADMIN_SESSION_COOKIE_NAME);
+}
+
+export function setCustomerSessionCookie(
+  req: Request,
+  res: Response,
+  rawToken: string,
+  ttlMs = MOBILE_SESSION_TTL_MS,
+): void {
+  appendSessionCookie(req, res, CUSTOMER_SESSION_COOKIE_NAME, rawToken, ttlMs);
+}
+
+export function clearCustomerSessionCookie(req: Request, res: Response): void {
+  expireSessionCookie(req, res, CUSTOMER_SESSION_COOKIE_NAME);
+}
+
+function shouldUseLocalSessionFile(): boolean {
+  const cfg = getServerConfig();
+  return !cfg.app.isProduction && !cfg.app.isVercel && cfg.database.allowLocalDevStorage && !cfg.database.mongodbUri;
+}
+
 function loadPersistedSessions(): void {
+  if (!shouldUseLocalSessionFile()) return;
   try {
     if (!fs.existsSync(SESSIONS_FILE)) return;
     const raw = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'));
@@ -193,6 +290,7 @@ function loadPersistedSessions(): void {
               : '';
         if (!tokenHash) continue;
         sessions.set(tokenHash, {
+          sid: typeof rec.sid === 'string' ? rec.sid : undefined,
           tokenHash,
           subjectId: rec.subjectId,
           email: String(rec.email || ''),
@@ -204,11 +302,12 @@ function loadPersistedSessions(): void {
       }
     }
   } catch {
-    // Ignore corrupt or missing session file; starts clean
+    // Ignore corrupt or missing session file
   }
 }
 
 function persistSessions(): void {
+  if (!shouldUseLocalSessionFile()) return;
   try {
     if (!fs.existsSync(SESSIONS_DIR)) {
       fs.mkdirSync(SESSIONS_DIR, { recursive: true, mode: 0o700 });
@@ -237,7 +336,58 @@ function pruneExpiredSessions(now: number): void {
   }
 }
 
-export const MOBILE_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
+function buildSessionRecord(params: {
+  subjectId: string;
+  email: string;
+  kind: 'customer' | 'admin';
+  role?: AdminRole;
+  ttlMs?: number;
+}): { session: SessionRecord; stored: StoredSessionRecord } {
+  const now = Date.now();
+  pruneExpiredSessions(now);
+  const ttl =
+    typeof params.ttlMs === 'number' && params.ttlMs > 0
+      ? Math.min(params.ttlMs, MOBILE_SESSION_TTL_MS)
+      : SESSION_TTL_MS;
+  const sid = `sid-${crypto.randomUUID()}`;
+  const expiresAt = now + ttl;
+  const token = signSessionClaims({
+    sid,
+    sub: params.subjectId,
+    email: params.email,
+    kind: params.kind,
+    role: params.role,
+    iat: now,
+    exp: expiresAt,
+  });
+  const tokenHash = hashSessionToken(token);
+  const stored: StoredSessionRecord = {
+    sid,
+    tokenHash,
+    subjectId: params.subjectId,
+    email: params.email,
+    kind: params.kind,
+    role: params.role,
+    createdAt: now,
+    expiresAt,
+  };
+  sessions.set(tokenHash, stored);
+  persistSessions();
+
+  return {
+    stored,
+    session: {
+      sid,
+      token,
+      subjectId: stored.subjectId,
+      email: stored.email,
+      kind: stored.kind,
+      role: stored.role,
+      createdAt: stored.createdAt,
+      expiresAt: stored.expiresAt,
+    },
+  };
+}
 
 export function createSession(params: {
   subjectId: string;
@@ -246,34 +396,43 @@ export function createSession(params: {
   role?: AdminRole;
   ttlMs?: number;
 }): SessionRecord {
-  const now = Date.now();
-  pruneExpiredSessions(now);
-  const token = crypto.randomBytes(32).toString('hex');
-  const tokenHash = hashSessionToken(token);
-  const ttl =
-    typeof params.ttlMs === 'number' && params.ttlMs > 0
-      ? Math.min(params.ttlMs, MOBILE_SESSION_TTL_MS)
-      : SESSION_TTL_MS;
-  const stored: StoredSessionRecord = {
-    tokenHash,
-    subjectId: params.subjectId,
-    email: params.email,
-    kind: params.kind,
-    role: params.role,
-    createdAt: now,
-    expiresAt: now + ttl,
-  };
-  sessions.set(tokenHash, stored);
-  persistSessions();
-  return {
-    token,
-    subjectId: stored.subjectId,
-    email: stored.email,
-    kind: stored.kind,
-    role: stored.role,
-    createdAt: stored.createdAt,
-    expiresAt: stored.expiresAt,
-  };
+  const { session, stored } = buildSessionRecord(params);
+  if (resolveActiveStorageMode() === 'mongodb') {
+    sessionRepository
+      .upsert({
+        sid: stored.sid,
+        tokenHash: stored.tokenHash,
+        subjectId: stored.subjectId,
+        email: stored.email,
+        kind: stored.kind,
+        role: stored.role,
+        expiresAt: new Date(stored.expiresAt),
+      })
+      .catch(() => {});
+  }
+  return session;
+}
+
+export async function createPersistedSession(params: {
+  subjectId: string;
+  email: string;
+  kind: 'customer' | 'admin';
+  role?: AdminRole;
+  ttlMs?: number;
+}): Promise<SessionRecord> {
+  const { session, stored } = buildSessionRecord(params);
+  if (resolveActiveStorageMode() === 'mongodb') {
+    await sessionRepository.upsert({
+      sid: stored.sid,
+      tokenHash: stored.tokenHash,
+      subjectId: stored.subjectId,
+      email: stored.email,
+      kind: stored.kind,
+      role: stored.role,
+      expiresAt: new Date(stored.expiresAt),
+    });
+  }
+  return session;
 }
 
 export function extractSessionToken(
@@ -285,12 +444,27 @@ export function extractSessionToken(
     const token = authHeader.slice(7).trim();
     if (token) return { token, source: 'bearer' };
   }
-  if (!expectedKind || expectedKind === 'admin') {
-    const cookies = parseCookies(req.headers.cookie);
-    const rawCookie = cookies[ADMIN_SESSION_COOKIE_NAME];
-    if (rawCookie) {
-      const verifiedToken = verifySignedCookieToken(rawCookie);
+  const cookies = parseCookies(req.headers.cookie);
+  if (expectedKind === 'customer') {
+    const rawCustCookie = cookies[CUSTOMER_SESSION_COOKIE_NAME];
+    if (rawCustCookie) {
+      const verifiedToken = verifySignedCookieToken(rawCustCookie);
       if (verifiedToken) return { token: verifiedToken, source: 'cookie' };
+    }
+    return null;
+  }
+  if (!expectedKind || expectedKind === 'admin') {
+    const rawAdminCookie = cookies[ADMIN_SESSION_COOKIE_NAME];
+    if (rawAdminCookie) {
+      const verifiedToken = verifySignedCookieToken(rawAdminCookie);
+      if (verifiedToken) return { token: verifiedToken, source: 'cookie' };
+    }
+    if (!expectedKind) {
+      const rawCustCookie = cookies[CUSTOMER_SESSION_COOKIE_NAME];
+      if (rawCustCookie) {
+        const verifiedToken = verifySignedCookieToken(rawCustCookie);
+        if (verifiedToken) return { token: verifiedToken, source: 'cookie' };
+      }
     }
   }
   return null;
@@ -320,42 +494,119 @@ export function getSessionFromRequest(
 ): (SessionRecord & { authSource: 'bearer' | 'cookie' }) | null {
   const extracted = extractSessionToken(req, expectedKind);
   if (!extracted) return null;
-  const tokenHash = hashSessionToken(extracted.token);
-  const session = sessions.get(tokenHash);
-  if (!session) return null;
-  if (session.expiresAt < Date.now()) {
-    sessions.delete(tokenHash);
-    persistSessions();
+
+  const claims = verifySignedSessionClaims(extracted.token);
+  if (claims && expectedKind && claims.kind !== expectedKind) {
     return null;
   }
-  if (expectedKind && session.kind !== expectedKind) return null;
-  return {
-    token: extracted.token,
-    subjectId: session.subjectId,
-    email: session.email,
-    kind: session.kind,
-    role: session.role,
-    createdAt: session.createdAt,
-    expiresAt: session.expiresAt,
-    authSource: extracted.source,
-  };
+
+  const tokenHash = hashSessionToken(extracted.token);
+  const session = sessions.get(tokenHash);
+  if (session) {
+    if (session.expiresAt < Date.now()) {
+      sessions.delete(tokenHash);
+      persistSessions();
+      return null;
+    }
+    if (expectedKind && session.kind !== expectedKind) return null;
+    return {
+      sid: session.sid,
+      token: extracted.token,
+      subjectId: session.subjectId,
+      email: session.email,
+      kind: session.kind,
+      role: session.role,
+      createdAt: session.createdAt,
+      expiresAt: session.expiresAt,
+      authSource: extracted.source,
+    };
+  }
+
+  return null;
 }
 
-export function revokeSession(req: Request): void {
-  let changed = false;
+export async function resolveSessionFromRequest(
+  req: Request,
+  expectedKind?: 'customer' | 'admin',
+): Promise<(SessionRecord & { authSource: 'bearer' | 'cookie' }) | null> {
+  const extracted = extractSessionToken(req, expectedKind);
+  if (!extracted) return null;
+
+  const claims = verifySignedSessionClaims(extracted.token);
+  if (!claims) return null;
+  if (expectedKind && claims.kind !== expectedKind) return null;
+
+  const tokenHash = hashSessionToken(extracted.token);
+  const storageMode = resolveActiveStorageMode();
+
+  if (storageMode === 'mongodb') {
+    const dbSession = await sessionRepository.findByTokenHash(tokenHash);
+    if (!dbSession) {
+      sessions.delete(tokenHash);
+      return null;
+    }
+    if (expectedKind && dbSession.kind !== expectedKind) return null;
+    const expMs =
+      dbSession.expiresAt instanceof Date
+        ? dbSession.expiresAt.getTime()
+        : new Date(dbSession.expiresAt).getTime();
+    if (expMs <= Date.now()) {
+      sessions.delete(tokenHash);
+      return null;
+    }
+    return {
+      sid: dbSession.sid || claims.sid,
+      token: extracted.token,
+      subjectId: dbSession.subjectId,
+      email: dbSession.email,
+      kind: dbSession.kind,
+      role: (dbSession.role as AdminRole | undefined) || claims.role,
+      createdAt: claims.iat,
+      expiresAt: expMs,
+      authSource: extracted.source,
+    };
+  }
+
+  return getSessionFromRequest(req, expectedKind);
+}
+
+function collectRequestTokenHashes(req: Request): string[] {
+  const hashes: string[] = [];
   const authHeader = req.headers.authorization || '';
   if (authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
-    if (token && sessions.delete(hashSessionToken(token))) {
-      changed = true;
-    }
+    if (token) hashes.push(hashSessionToken(token));
   }
   const cookies = parseCookies(req.headers.cookie);
-  const rawCookie = cookies[ADMIN_SESSION_COOKIE_NAME];
-  if (rawCookie) {
-    const verified = verifySignedCookieToken(rawCookie);
-    if (verified && sessions.delete(hashSessionToken(verified))) {
-      changed = true;
+  for (const name of [ADMIN_SESSION_COOKIE_NAME, CUSTOMER_SESSION_COOKIE_NAME]) {
+    const rawCookie = cookies[name];
+    if (rawCookie) {
+      const verified = verifySignedCookieToken(rawCookie);
+      if (verified) hashes.push(hashSessionToken(verified));
+    }
+  }
+  return hashes;
+}
+
+export function revokeSession(req: Request): void {
+  const hashes = collectRequestTokenHashes(req);
+  let changed = false;
+  for (const h of hashes) {
+    if (sessions.delete(h)) changed = true;
+    if (resolveActiveStorageMode() === 'mongodb') {
+      sessionRepository.deleteByTokenHash(h).catch(() => {});
+    }
+  }
+  if (changed) persistSessions();
+}
+
+export async function revokePersistedSession(req: Request): Promise<void> {
+  const hashes = collectRequestTokenHashes(req);
+  let changed = false;
+  for (const h of hashes) {
+    if (sessions.delete(h)) changed = true;
+    if (resolveActiveStorageMode() === 'mongodb') {
+      await sessionRepository.deleteByTokenHash(h);
     }
   }
   if (changed) persistSessions();
@@ -370,6 +621,26 @@ export function revokeSessionsForSubject(subjectId: string, kind?: 'customer' | 
     }
   }
   if (changed) persistSessions();
+  if (resolveActiveStorageMode() === 'mongodb') {
+    sessionRepository.deleteForSubject(subjectId, kind).catch(() => {});
+  }
+}
+
+export async function revokePersistedSessionsForSubject(
+  subjectId: string,
+  kind?: 'customer' | 'admin',
+): Promise<void> {
+  let changed = false;
+  for (const [tokenHash, rec] of sessions.entries()) {
+    if (rec.subjectId === subjectId && (!kind || rec.kind === kind)) {
+      sessions.delete(tokenHash);
+      changed = true;
+    }
+  }
+  if (changed) persistSessions();
+  if (resolveActiveStorageMode() === 'mongodb') {
+    await sessionRepository.deleteForSubject(subjectId, kind);
+  }
 }
 
 export function createRateLimiter(maxRequests: number, windowMs: number) {
@@ -377,7 +648,6 @@ export function createRateLimiter(maxRequests: number, windowMs: number) {
   const MAX_KEYS = 5000;
 
   return (req: Request, res: Response, next: NextFunction) => {
-    // Use Express req.ip (respects trust proxy = 1) so clients cannot spoof X-Forwarded-For[0]
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
     const key = `${ip}:${req.path}`;
     const now = Date.now();
@@ -408,7 +678,13 @@ export function stripDollarKeys<T>(input: T): T {
   if (input && typeof input === 'object') {
     const cleaned: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
-      if (key.startsWith('$') || key.includes('.') || key === '__proto__' || key === 'constructor' || key === 'prototype') {
+      if (
+        key.startsWith('$') ||
+        key.includes('.') ||
+        key === '__proto__' ||
+        key === 'constructor' ||
+        key === 'prototype'
+      ) {
         continue;
       }
       cleaned[key] = stripDollarKeys(value);

@@ -1,11 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Edit2, ImagePlus, Plus, Trash2, Upload, X } from 'lucide-react';
-import {
-  deleteCategoryFromFirestore,
-  deleteProductFromFirestore,
-  syncCategoryToFirestore,
-  syncProductToFirestore,
-} from '../../../config/firebase';
 import { apiFetch, uploadAdminImage } from '../../lib/api';
 import {
   CLOTHING_STANDARD_SIZES,
@@ -301,20 +295,18 @@ export function ProductsManagerTab({
         specialOffer,
       };
       if (editingProduct) {
-        const res = await apiFetch<{ product: Product }>(`/api/admin/products/${editingProduct.id}`, {
+        await apiFetch<{ product: Product }>(`/api/admin/products/${editingProduct.id}`, {
           method: 'PUT',
           auth: 'admin',
           body: JSON.stringify(payload),
         });
-        syncProductToFirestore(res.product).catch(() => {});
         setFeedback(`Updated "${name}".`);
       } else {
-        const res = await apiFetch<{ product: Product }>('/api/admin/products', {
+        await apiFetch<{ product: Product }>('/api/admin/products', {
           method: 'POST',
           auth: 'admin',
           body: JSON.stringify(payload),
         });
-        syncProductToFirestore(res.product).catch(() => {});
         setFeedback(`Created "${name}".`);
       }
       await onRefreshStorefront();
@@ -329,7 +321,6 @@ export function ProductsManagerTab({
   const handleDeleteProduct = async (p: Product) => {
     try {
       await apiFetch(`/api/admin/products/${p.id}`, { method: 'DELETE', auth: 'admin' });
-      deleteProductFromFirestore(p.id).catch(() => {});
       setFeedback(`Deleted "${p.name}".`);
       await onRefreshStorefront();
     } catch (err) {
@@ -409,7 +400,6 @@ export function ProductsManagerTab({
             }),
           },
         );
-        syncCategoryToFirestore(res.category).catch(() => {});
         setFeedback(`Updated category "${res.category.name}".`);
       } else {
         const res = await apiFetch<{ category: Category }>('/api/admin/categories', {
@@ -425,7 +415,6 @@ export function ProductsManagerTab({
             bannerImage: catBannerImage || catImage || undefined,
           }),
         });
-        syncCategoryToFirestore(res.category).catch(() => {});
         setFeedback(`Created category "${res.category.name}".`);
       }
       resetCategoryForm();
@@ -438,12 +427,11 @@ export function ProductsManagerTab({
   const handleToggleCategoryStatus = async (cat: Category) => {
     const nextStatus = (cat.status || 'Active') === 'Active' ? 'Inactive' : 'Active';
     try {
-      const res = await apiFetch<{ category: Category }>(`/api/admin/categories/${cat.id}`, {
+      await apiFetch<{ category: Category }>(`/api/admin/categories/${cat.id}`, {
         method: 'PUT',
         auth: 'admin',
         body: JSON.stringify({ status: nextStatus }),
       });
-      syncCategoryToFirestore(res.category).catch(() => {});
       setFeedback(`${cat.name} set to ${nextStatus}.`);
       await onRefreshStorefront();
     } catch (err) {
@@ -480,7 +468,6 @@ export function ProductsManagerTab({
     setFeedback('');
     try {
       await apiFetch(`/api/admin/categories/${cat.id}`, { method: 'DELETE', auth: 'admin' });
-      deleteCategoryFromFirestore(cat.id).catch(() => {});
       if (editingCategoryId === cat.id) resetCategoryForm();
       setFeedback(`Deleted category "${cat.name}".`);
       await onRefreshStorefront();
@@ -1101,7 +1088,7 @@ export function ProductsManagerTab({
               />
             </div>
 
-            {/* Product Images: Direct Upload (Firebase Storage / Server) + Live Progress + Previews */}
+            {/* Product Images: Direct Upload (Cloudinary / Server) + Live Progress + Previews */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <label className="block text-xs font-medium text-neutral-300">

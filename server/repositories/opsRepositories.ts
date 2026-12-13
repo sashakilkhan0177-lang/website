@@ -23,15 +23,17 @@ import type {
   StoreSettings,
   TrafficEvent,
 } from '../../src/shared/types';
-import { db } from '../db';
+import { db, type MediaAssetRecord, type PasswordResetTokenRecord } from '../db';
 import {
   AnalyticsEventModel,
   AuditLogModel,
   DeviceTokenModel,
   LoginHistoryModel,
+  MediaAssetModel,
   MobileApiKeyModel,
   NewsletterSubscriberModel,
   NotificationModel,
+  PasswordResetTokenModel,
   PopupCampaignModel,
   SessionModel,
   StoreSettingsModel,
@@ -249,6 +251,7 @@ export const deviceTokenRepository = {
 // 19. SESSION REPOSITORY (`sessions`)
 // ============================================================================
 export interface PersistedSessionDoc {
+  sid?: string;
   tokenHash: string;
   subjectId: string;
   email: string;
@@ -598,3 +601,121 @@ export const popupRepository = {
     return removed;
   },
 };
+
+// ============================================================================
+// 22. PASSWORD RESET TOKEN REPOSITORY (`passwordResetTokens` TTL)
+// ============================================================================
+export const passwordResetRepository = {
+  async create(record: PasswordResetTokenRecord): Promise<PasswordResetTokenRecord> {
+    const mode = assertDatabaseAvailable();
+    if (mode === 'mongodb') {
+      await PasswordResetTokenModel.deleteMany({ userId: record.userId });
+      await PasswordResetTokenModel.create({
+        id: record.id,
+        userId: record.userId,
+        email: record.email.toLowerCase(),
+        tokenHash: record.tokenHash,
+        expiresAt: new Date(record.expiresAt),
+      });
+      return record;
+    }
+    const list = db.devState.passwordResetTokens || (db.devState.passwordResetTokens = []);
+    db.devState.passwordResetTokens = list.filter((t) => t.userId !== record.userId);
+    db.devState.passwordResetTokens.unshift(record);
+    db.persistDevStore();
+    return record;
+  },
+
+  async findByTokenHash(tokenHash: string): Promise<PasswordResetTokenRecord | null> {
+    const mode = assertDatabaseAvailable();
+    if (mode === 'mongodb') {
+      const doc = await PasswordResetTokenModel.findOne({
+        tokenHash,
+        expiresAt: { $gt: new Date() },
+      }).lean();
+      if (!doc) return null;
+      const d = doc as unknown as {
+        id: string;
+        userId: string;
+        email: string;
+        tokenHash: string;
+        expiresAt: Date | string;
+        createdAt?: Date | string;
+      };
+      return {
+        id: d.id,
+        userId: d.userId,
+        email: d.email,
+        tokenHash: d.tokenHash,
+        expiresAt: d.expiresAt instanceof Date ? d.expiresAt.toISOString() : String(d.expiresAt),
+        createdAt: d.createdAt instanceof Date ? d.createdAt.toISOString() : String(d.createdAt || ''),
+      };
+    }
+    const now = Date.now();
+    const list = db.devState.passwordResetTokens || [];
+    const found = list.find((t) => t.tokenHash === tokenHash && new Date(t.expiresAt).getTime() > now);
+    return found || null;
+  },
+
+  async deleteById(id: string): Promise<void> {
+    const mode = assertDatabaseAvailable();
+    if (mode === 'mongodb') {
+      await PasswordResetTokenModel.deleteOne({ id });
+      return;
+    }
+    db.devState.passwordResetTokens = (db.devState.passwordResetTokens || []).filter((t) => t.id !== id);
+    db.persistDevStore();
+  },
+};
+
+// ============================================================================
+// 23. MEDIA ASSET REPOSITORY (`mediaAssets` — Cloudinary / Local Upload Registry)
+// ============================================================================
+export const mediaRepository = {
+  async findAll(limit = 100): Promise<MediaAssetRecord[]> {
+    const mode = assertDatabaseAvailable();
+    if (mode === 'mongodb') {
+      const docs = await MediaAssetModel.find({}).sort({ createdAt: -1 }).limit(limit).lean();
+      return docs.map((d) => stripMongoInternal<MediaAssetRecord>(d));
+    }
+    return (db.devState.mediaAssets || []).slice(0, limit);
+  },
+
+  async findById(id: string): Promise<MediaAssetRecord | null> {
+    const mode = assertDatabaseAvailable();
+    if (mode === 'mongodb') {
+      const doc = await MediaAssetModel.findOne({ id }).lean();
+      return doc ? stripMongoInternal<MediaAssetRecord>(doc) : null;
+    }
+    return (db.devState.mediaAssets || []).find((m) => m.id === id) || null;
+  },
+
+  async create(asset: MediaAssetRecord): Promise<MediaAssetRecord> {
+    const mode = assertDatabaseAvailable();
+    if (mode === 'mongodb') {
+      const created = await MediaAssetModel.create(asset);
+      return stripMongoInternal<MediaAssetRecord>(created.toObject());
+    }
+    const list = db.devState.mediaAssets || (db.devState.mediaAssets = []);
+    list.unshift(asset);
+    if (list.length > 500) list.length = 500;
+    db.persistDevStore();
+    return asset;
+  },
+
+  async deleteById(id: string): Promise<MediaAssetRecord | null> {
+    const mode = assertDatabaseAvailable();
+    if (mode === 'mongodb') {
+      const deleted = await MediaAssetModel.findOneAndDelete({ id }).lean();
+      return deleted ? stripMongoInternal<MediaAssetRecord>(deleted) : null;
+    }
+    const list = db.devState.mediaAssets || [];
+    const target = list.find((m) => m.id === id) || null;
+    if (target) {
+      db.devState.mediaAssets = list.filter((m) => m.id !== id);
+      db.persistDevStore();
+    }
+    return target;
+  },
+};
+
