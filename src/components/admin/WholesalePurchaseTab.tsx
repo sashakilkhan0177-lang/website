@@ -22,6 +22,7 @@ import type {
   SupplierPaymentMethod,
   Wholesaler,
 } from '../../shared/types';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { WholesalerProfileDrawer } from './WholesalerProfileDrawer';
 
 interface WholesalerWithSummary extends Wholesaler {
@@ -73,6 +74,13 @@ export function WholesalePurchaseTab({
 
   // Clickable Wholesaler Profile Drawer
   const [activeProfileId, setActiveProfileId] = useState<string | null>(null);
+
+  type PendingWholesaleRemove =
+    | { kind: 'wholesaler'; wholesaler: Wholesaler }
+    | { kind: 'poRow'; index: number; label: string };
+  const [pendingRemove, setPendingRemove] = useState<PendingWholesaleRemove | null>(null);
+  const [confirmDeleting, setConfirmDeleting] = useState(false);
+  const [confirmDeleteError, setConfirmDeleteError] = useState('');
 
   // Wholesaler Create / Edit Modal
   const [whlModalOpen, setWhlModalOpen] = useState(false);
@@ -202,18 +210,30 @@ export function WholesalePurchaseTab({
     }
   };
 
-  const handleDeleteWholesaler = async (w: Wholesaler) => {
+  const executeConfirmedRemoval = async () => {
+    if (!pendingRemove) return;
+    setConfirmDeleting(true);
+    setConfirmDeleteError('');
     setError('');
     setFeedback('');
     try {
-      await apiFetch(`/api/admin/wholesalers/${w.id}`, {
-        method: 'DELETE',
-        auth: 'admin',
-      });
-      setFeedback(`Removed wholesaler "${w.name}".`);
-      await loadAll();
+      if (pendingRemove.kind === 'wholesaler') {
+        const w = pendingRemove.wholesaler;
+        await apiFetch(`/api/admin/wholesalers/${w.id}`, {
+          method: 'DELETE',
+          auth: 'admin',
+        });
+        setFeedback(`Removed wholesaler "${w.name}".`);
+        setPendingRemove(null);
+        await loadAll();
+      } else if (pendingRemove.kind === 'poRow') {
+        setPoRows((prev) => prev.filter((_, i) => i !== pendingRemove.index));
+        setPendingRemove(null);
+      }
     } catch (err) {
-      setError((err as Error).message);
+      setConfirmDeleteError((err as Error).message);
+    } finally {
+      setConfirmDeleting(false);
     }
   };
 
@@ -596,7 +616,10 @@ export function WholesalePurchaseTab({
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => handleDeleteWholesaler(w)}
+                                  onClick={() => {
+                                    setConfirmDeleteError('');
+                                    setPendingRemove({ kind: 'wholesaler', wholesaler: w });
+                                  }}
                                   aria-label={`Delete wholesaler ${w.name}`}
                                   className="p-1.5 border border-white/15 hover:border-red-400 text-neutral-400 hover:text-red-400 rounded-sm"
                                 >
@@ -1160,7 +1183,14 @@ export function WholesalePurchaseTab({
                       <button
                         type="button"
                         disabled={poRows.length <= 1}
-                        onClick={() => setPoRows((prev) => prev.filter((_, i) => i !== idx))}
+                        onClick={() => {
+                          setConfirmDeleteError('');
+                          setPendingRemove({
+                            kind: 'poRow',
+                            index: idx,
+                            label: selectedProd?.name || `Purchase Line #${idx + 1}`,
+                          });
+                        }}
                         aria-label={`Remove purchase line ${idx + 1}`}
                         className="sm:col-span-1 p-1.5 text-neutral-400 hover:text-red-400 disabled:opacity-30 justify-self-end"
                       >
@@ -1563,6 +1593,38 @@ export function WholesalePurchaseTab({
         onEditWholesaler={(w) => openWholesalerModal(w)}
         onOpenPurchaseDetail={(id) => handleOpenPoDetail(id)}
         onDataChanged={() => loadAll()}
+      />
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingRemove)}
+        title={pendingRemove?.kind === 'wholesaler' ? 'Delete Wholesaler' : 'Remove Purchase Item'}
+        itemName={
+          pendingRemove?.kind === 'wholesaler'
+            ? pendingRemove.wholesaler.name
+            : pendingRemove?.kind === 'poRow'
+              ? pendingRemove.label
+              : ''
+        }
+        itemMeta={
+          pendingRemove?.kind === 'wholesaler'
+            ? `${pendingRemove.wholesaler.companyName} · ${pendingRemove.wholesaler.phone}`
+            : undefined
+        }
+        description={
+          pendingRemove?.kind === 'wholesaler'
+            ? 'This supplier will be permanently removed if they have no linked purchase history.'
+            : 'Remove this line item from the purchase order?'
+        }
+        confirmLabel={pendingRemove?.kind === 'wholesaler' ? 'Confirm Delete' : 'Confirm Remove'}
+        deleting={confirmDeleting}
+        errorMsg={confirmDeleteError}
+        onCancel={() => {
+          if (!confirmDeleting) {
+            setPendingRemove(null);
+            setConfirmDeleteError('');
+          }
+        }}
+        onConfirm={executeConfirmedRemoval}
       />
     </div>
   );

@@ -32,6 +32,14 @@ export function requireDatabaseReady(req: Request, _res: Response, next: NextFun
     assertDatabaseAvailable();
     next();
   } catch (err) {
+    if (process.env.NODE_ENV !== 'test') {
+      logStructured('error', 'Database readiness check failed', {
+        path: req.path,
+        method: req.method,
+        requestId: (req as Request & { requestId?: string }).requestId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
     next(err);
   }
 }

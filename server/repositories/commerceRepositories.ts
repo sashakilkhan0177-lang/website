@@ -694,10 +694,24 @@ export const inventoryTransactionRepository = {
     return db.devState.inventoryAdjustments.slice(0, limit);
   },
 
+  async findByIdempotencyKey(idempotencyKey: string): Promise<InventoryAdjustment | null> {
+    const clean = idempotencyKey.trim();
+    if (!clean) return null;
+    const mode = assertDatabaseAvailable();
+    if (mode === 'mongodb') {
+      const doc = await InventoryTransactionModel.findOne({ idempotencyKey: clean }).lean();
+      return doc ? stripMongoInternal<InventoryAdjustment>(doc) : null;
+    }
+    return db.devState.inventoryAdjustments.find((a) => a.idempotencyKey === clean) || null;
+  },
+
   async findAll(options: {
     productId?: string;
     variantId?: string;
     transactionType?: string;
+    sku?: string;
+    reason?: string;
+    search?: string;
     from?: string;
     to?: string;
     limit?: number;
@@ -709,6 +723,35 @@ export const inventoryTransactionRepository = {
       if (options.variantId) filter.variantId = options.variantId;
       if (options.transactionType && options.transactionType !== 'all') {
         filter.transactionType = options.transactionType;
+      }
+      if (options.sku && options.sku !== 'all') {
+        filter.sku = new RegExp(options.sku.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      }
+      if (options.reason && options.reason !== 'all') {
+        const escaped = options.reason.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        filter.$or = [
+          { adjustmentReason: options.reason.trim() },
+          { reason: new RegExp(escaped, 'i') },
+        ];
+      }
+      if (options.search && options.search.trim()) {
+        const rx = new RegExp(options.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        const searchOr = [
+          { id: rx },
+          { productName: rx },
+          { productId: rx },
+          { sku: rx },
+          { reason: rx },
+          { adjustmentReason: rx },
+          { notes: rx },
+          { actor: rx },
+        ];
+        if (filter.$or) {
+          filter.$and = [{ $or: filter.$or }, { $or: searchOr }];
+          delete filter.$or;
+        } else {
+          filter.$or = searchOr;
+        }
       }
       if (options.from || options.to) {
         const range: Record<string, unknown> = {};
@@ -727,6 +770,32 @@ export const inventoryTransactionRepository = {
     if (options.variantId) list = list.filter((t) => t.variantId === options.variantId);
     if (options.transactionType && options.transactionType !== 'all') {
       list = list.filter((t) => t.transactionType === options.transactionType);
+    }
+    if (options.sku && options.sku !== 'all') {
+      const skuLower = options.sku.trim().toLowerCase();
+      list = list.filter((t) => t.sku.toLowerCase().includes(skuLower));
+    }
+    if (options.reason && options.reason !== 'all') {
+      const reasonLower = options.reason.trim().toLowerCase();
+      list = list.filter(
+        (t) =>
+          (t.adjustmentReason || '').toLowerCase() === reasonLower ||
+          (t.reason || '').toLowerCase().includes(reasonLower),
+      );
+    }
+    if (options.search && options.search.trim()) {
+      const q = options.search.trim().toLowerCase();
+      list = list.filter(
+        (t) =>
+          t.id.toLowerCase().includes(q) ||
+          t.productName.toLowerCase().includes(q) ||
+          t.productId.toLowerCase().includes(q) ||
+          t.sku.toLowerCase().includes(q) ||
+          (t.reason || '').toLowerCase().includes(q) ||
+          (t.adjustmentReason || '').toLowerCase().includes(q) ||
+          (t.notes || '').toLowerCase().includes(q) ||
+          (t.actor || '').toLowerCase().includes(q),
+      );
     }
     if (options.from) {
       const fromMs = new Date(options.from).getTime();

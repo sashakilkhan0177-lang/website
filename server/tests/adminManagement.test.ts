@@ -483,4 +483,120 @@ describe('Brelvano Admin Management, HttpOnly Session, Categories, Contact, Anno
 
     revokeSession({ headers: { cookie: cookiePair } } as unknown as Parameters<typeof revokeSession>[0]);
   });
+
+  it('deletes products cleanly via cookie+CSRF and Bearer auth without breaking session, and serves no-store storefront headers', async () => {
+    const { cookiePair, token } = await loginViaEnvAdmin();
+
+    // Fetch a real category ID first
+    const catRes = await fetch(`${baseUrl}/api/v1/admin/categories`, {
+      headers: { Cookie: cookiePair },
+    });
+    assert.equal(catRes.status, 200);
+    const { categories } = (await catRes.json()) as { categories: Array<{ id: string }> };
+    const categoryId = categories[0]?.id;
+    assert.ok(categoryId, 'Expected at least one seeded category');
+
+    const createPayload = (suffix: string) => ({
+      name: `Test Obsidian Coat ${suffix}`,
+      sku: `BRV-DEL-${suffix}`,
+      brand: 'Brelvano',
+      categoryId,
+      subcategory: 'Coats',
+      description: 'Luxury double-breasted wool coat for deletion test.',
+      regularPrice: 12000,
+      discountedPrice: 9500,
+      status: 'Active',
+      sizeSelectionEnabled: true,
+      images: ['/assets/aistudio/hero-banner.png'],
+      variants: [
+        {
+          color: 'Obsidian',
+          colorHex: '#111111',
+          size: 'L',
+          sku: `BRV-DEL-${suffix}-L`,
+          stock: 5,
+          priceAdjustment: 0,
+          available: true,
+        },
+      ],
+      specifications: { Brand: 'Brelvano' },
+      featured: false,
+      newArrival: false,
+      bestSeller: false,
+      trending: false,
+      specialOffer: false,
+    });
+
+    // 1. Create + Delete using Cookie + CSRF header only
+    const create1 = await fetch(`${baseUrl}/api/v1/admin/products`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookiePair,
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'BrelvanoSPA',
+      },
+      body: JSON.stringify(createPayload('COOKIE')),
+    });
+    assert.equal(create1.status, 201);
+    const { product: prod1 } = (await create1.json()) as { product: { id: string } };
+
+    const del1 = await fetch(`${baseUrl}/api/v1/admin/products/${prod1.id}`, {
+      method: 'DELETE',
+      headers: {
+        Cookie: cookiePair,
+        'X-Requested-With': 'BrelvanoSPA',
+      },
+    });
+    assert.equal(del1.status, 200);
+    const del1Body = (await del1.json()) as { ok: boolean };
+    assert.equal(del1Body.ok, true);
+
+    // 2. Verify deleted product is absent from admin catalog, public products, and storefront bootstrap (+ no-store header)
+    const [catalogAfter, bootAfter] = await Promise.all([
+      fetch(`${baseUrl}/api/v1/admin/catalog`, { headers: { Cookie: cookiePair } }),
+      fetch(`${baseUrl}/api/v1/storefront/bootstrap`),
+    ]);
+    assert.equal(catalogAfter.status, 200);
+    assert.equal(bootAfter.status, 200);
+    assert.ok(
+      (bootAfter.headers.get('cache-control') || '').includes('no-store'),
+      'Expected no-store Cache-Control header on storefront bootstrap',
+    );
+    const catalogJson = (await catalogAfter.json()) as { products: Array<{ id: string }> };
+    const bootJson = (await bootAfter.json()) as { products: Array<{ id: string }> };
+    assert.equal(catalogJson.products.some((p) => p.id === prod1.id), false);
+    assert.equal(bootJson.products.some((p) => p.id === prod1.id), false);
+
+    // 3. Create + Delete using Bearer token & verify session remains valid
+    const create2 = await fetch(`${baseUrl}/api/v1/admin/products`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(createPayload('BEARER')),
+    });
+    assert.equal(create2.status, 201);
+    const { product: prod2 } = (await create2.json()) as { product: { id: string } };
+
+    const del2 = await fetch(`${baseUrl}/api/v1/admin/products/${prod2.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(del2.status, 200);
+
+    const meAfterDelete = await fetch(`${baseUrl}/api/v1/admin/auth/me`, {
+      headers: { Authorization: `Bearer ${token}`, Cookie: cookiePair },
+    });
+    assert.equal(meAfterDelete.status, 200);
+
+    // 4. Deleting a non-existent product returns 404
+    const delMissing = await fetch(`${baseUrl}/api/v1/admin/products/prd-does-not-exist`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(delMissing.status, 404);
+
+    revokeSession({ headers: { cookie: cookiePair } } as unknown as Parameters<typeof revokeSession>[0]);
+  });
 });

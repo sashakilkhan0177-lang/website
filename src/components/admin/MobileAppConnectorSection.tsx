@@ -6,6 +6,7 @@ import type {
   MobileAppPlatform,
   PublicMobileAppClientKey,
 } from '../../shared/types';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 interface MobileSummaryResponse {
   apiBaseUrl: string;
@@ -49,6 +50,9 @@ export function MobileAppConnectorSection({ onSettingsSaved }: MobileAppConnecto
     apiKey: string;
     name: string;
   } | null>(null);
+  const [pendingRevokeKey, setPendingRevokeKey] = useState<{ id: string; name: string } | null>(null);
+  const [revokingKey, setRevokingKey] = useState(false);
+  const [revokeError, setRevokeError] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const loadSummary = async () => {
@@ -128,18 +132,25 @@ export function MobileAppConnectorSection({ onSettingsSaved }: MobileAppConnecto
     }
   };
 
-  const handleRevokeKey = async (id: string, name: string) => {
+  const executeRevokeKey = async () => {
+    if (!pendingRevokeKey) return;
+    setRevokingKey(true);
+    setRevokeError('');
     setError('');
     setFeedback('');
     try {
-      await apiFetch(`/api/admin/mobile/keys/${encodeURIComponent(id)}`, {
+      await apiFetch(`/api/admin/mobile/keys/${encodeURIComponent(pendingRevokeKey.id)}`, {
         method: 'DELETE',
         auth: 'admin',
       });
+      const revokedName = pendingRevokeKey.name;
+      setPendingRevokeKey(null);
       await loadSummary();
-      setFeedback(`Revoked mobile key "${name}".`);
+      setFeedback(`Revoked mobile key "${revokedName}".`);
     } catch (err) {
-      setError((err as Error).message);
+      setRevokeError((err as Error).message);
+    } finally {
+      setRevokingKey(false);
     }
   };
 
@@ -521,7 +532,10 @@ export function MobileAppConnectorSection({ onSettingsSaved }: MobileAppConnecto
                       {k.active && (
                         <button
                           type="button"
-                          onClick={() => handleRevokeKey(k.id, k.name)}
+                          onClick={() => {
+                            setRevokeError('');
+                            setPendingRevokeKey({ id: k.id, name: k.name });
+                          }}
                           className="inline-flex items-center gap-1 px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-red-300 border border-red-500/30 rounded-sm"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -536,6 +550,23 @@ export function MobileAppConnectorSection({ onSettingsSaved }: MobileAppConnecto
           </table>
         </div>
       </div>
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingRevokeKey)}
+        title="Revoke Mobile API Key"
+        itemName={pendingRevokeKey?.name || ''}
+        description="Mobile apps using this API key will immediately lose authenticated API access until a new key is configured."
+        confirmLabel="Confirm Revoke"
+        deleting={revokingKey}
+        errorMsg={revokeError}
+        onCancel={() => {
+          if (!revokingKey) {
+            setPendingRevokeKey(null);
+            setRevokeError('');
+          }
+        }}
+        onConfirm={executeRevokeKey}
+      />
     </div>
   );
 }

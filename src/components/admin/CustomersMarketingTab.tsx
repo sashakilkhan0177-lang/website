@@ -12,6 +12,7 @@ import type {
   PublicCustomer,
   Review,
 } from '../../shared/types';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 interface EnrichedCustomer extends PublicCustomer {
   orderCount: number;
@@ -84,7 +85,9 @@ export function CustomersMarketingTab({
   const [editActive, setEditActive] = useState(true);
   const [editError, setEditError] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pendingDeleteCoupon, setPendingDeleteCoupon] = useState<Coupon | null>(null);
+  const [confirmDeleting, setConfirmDeleting] = useState(false);
+  const [confirmDeleteError, setConfirmDeleteError] = useState('');
 
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState('');
@@ -245,14 +248,23 @@ export function CustomersMarketingTab({
     }
   };
 
-  const handleDeleteCoupon = async (id: string) => {
+  const executeDeleteCoupon = async () => {
+    if (!pendingDeleteCoupon) return;
+    setConfirmDeleting(true);
+    setConfirmDeleteError('');
     try {
-      await apiFetch(`/api/admin/coupons/${id}`, { method: 'DELETE', auth: 'admin' });
-      setConfirmDeleteId(null);
-      setFeedback('Coupon deleted.');
+      await apiFetch(`/api/admin/coupons/${pendingDeleteCoupon.id}`, {
+        method: 'DELETE',
+        auth: 'admin',
+      });
+      const deletedCode = pendingDeleteCoupon.code;
+      setPendingDeleteCoupon(null);
+      setFeedback(`Deleted coupon ${deletedCode}.`);
       await loadAll();
     } catch (err) {
-      setFeedback((err as Error).message);
+      setConfirmDeleteError((err as Error).message);
+    } finally {
+      setConfirmDeleting(false);
     }
   };
 
@@ -483,33 +495,17 @@ export function CustomersMarketingTab({
                             >
                               <Pencil className="w-3.5 h-3.5" />
                             </button>
-                            {confirmDeleteId === cpn.id ? (
-                              <span className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteCoupon(cpn.id)}
-                                  className="px-2 py-0.5 bg-red-600 text-white text-[10px] font-semibold rounded-sm"
-                                >
-                                  Confirm
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  className="px-1.5 py-0.5 text-[10px] text-neutral-400 hover:text-white"
-                                >
-                                  Cancel
-                                </button>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(cpn.id)}
-                                aria-label={`Delete coupon ${cpn.code}`}
-                                className="p-1 text-neutral-400 hover:text-red-400"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setConfirmDeleteError('');
+                                setPendingDeleteCoupon(cpn);
+                              }}
+                              aria-label={`Delete coupon ${cpn.code}`}
+                              className="p-1 text-neutral-400 hover:text-red-400"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -914,6 +910,27 @@ export function CustomersMarketingTab({
           ))}
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeleteCoupon)}
+        title="Delete Coupon"
+        itemName={pendingDeleteCoupon?.code || ''}
+        itemMeta={
+          pendingDeleteCoupon
+            ? `${pendingDeleteCoupon.type === 'percentage' ? `${pendingDeleteCoupon.value}% OFF` : `${formatBDT(pendingDeleteCoupon.value)} OFF`} · Used ${pendingDeleteCoupon.usedCount}/${pendingDeleteCoupon.usageLimit}`
+            : undefined
+        }
+        description="This promo code will be permanently deleted from MongoDB and can no longer be redeemed at checkout."
+        deleting={confirmDeleting}
+        errorMsg={confirmDeleteError}
+        onCancel={() => {
+          if (!confirmDeleting) {
+            setPendingDeleteCoupon(null);
+            setConfirmDeleteError('');
+          }
+        }}
+        onConfirm={executeDeleteCoupon}
+      />
     </div>
   );
 }

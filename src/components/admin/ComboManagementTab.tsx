@@ -5,6 +5,7 @@ import { formatBDT, hasPermission } from '../../shared/commerce';
 import { computeComboPricing, computeComboRegularValue } from '../../shared/erp';
 import type { AdminRole, Combo, Product } from '../../shared/types';
 import { SafeImage } from '../SafeImage';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 interface ComboManagementTabProps {
   products: Product[];
@@ -29,6 +30,13 @@ export function ComboManagementTab({
   const [search, setSearch] = useState('');
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+
+  type PendingComboRemove =
+    | { kind: 'combo'; combo: Combo }
+    | { kind: 'row'; index: number; label: string };
+  const [pendingRemove, setPendingRemove] = useState<PendingComboRemove | null>(null);
+  const [confirmDeleting, setConfirmDeleting] = useState(false);
+  const [confirmDeleteError, setConfirmDeleteError] = useState('');
 
   // Modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -147,6 +155,14 @@ export function ComboManagementTab({
       setError('Add at least one valid product variant to this combo bundle.');
       return;
     }
+    if (parsedDiscounted <= 0) {
+      setError('Bundle offer price must be greater than 0 BDT.');
+      return;
+    }
+    if (calculatedRegularValue > 0 && parsedDiscounted > calculatedRegularValue) {
+      setError('Bundle offer price cannot exceed the component regular total.');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -191,18 +207,30 @@ export function ComboManagementTab({
     }
   };
 
-  const handleDelete = async (combo: Combo) => {
+  const executeConfirmedRemoval = async () => {
+    if (!pendingRemove) return;
+    setConfirmDeleting(true);
+    setConfirmDeleteError('');
     setFeedback('');
     setError('');
     try {
-      await apiFetch(`/api/admin/combos/${combo.id}`, {
-        method: 'DELETE',
-        auth: 'admin',
-      });
-      setFeedback(`Deleted combo "${combo.name}".`);
-      await Promise.all([loadCombos(), onRefreshStorefront()]);
+      if (pendingRemove.kind === 'combo') {
+        const combo = pendingRemove.combo;
+        await apiFetch(`/api/admin/combos/${combo.id}`, {
+          method: 'DELETE',
+          auth: 'admin',
+        });
+        setFeedback(`Deleted combo "${combo.name}".`);
+        setPendingRemove(null);
+        await Promise.all([loadCombos(), onRefreshStorefront()]);
+      } else if (pendingRemove.kind === 'row') {
+        setRows((prev) => prev.filter((_, i) => i !== pendingRemove.index));
+        setPendingRemove(null);
+      }
     } catch (err) {
-      setError((err as Error).message);
+      setConfirmDeleteError((err as Error).message);
+    } finally {
+      setConfirmDeleting(false);
     }
   };
 
@@ -348,7 +376,10 @@ export function ComboManagementTab({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDelete(combo)}
+                          onClick={() => {
+                            setConfirmDeleteError('');
+                            setPendingRemove({ kind: 'combo', combo });
+                          }}
                           aria-label={`Delete combo ${combo.name}`}
                           className="p-1.5 border border-white/15 hover:border-red-400 text-neutral-400 hover:text-red-400 rounded-sm"
                         >
@@ -594,7 +625,14 @@ export function ComboManagementTab({
                       <button
                         type="button"
                         disabled={rows.length <= 1}
-                        onClick={() => setRows((prev) => prev.filter((_, i) => i !== idx))}
+                        onClick={() => {
+                          setConfirmDeleteError('');
+                          setPendingRemove({
+                            kind: 'row',
+                            index: idx,
+                            label: selectedProd?.name || `Bundle Item #${idx + 1}`,
+                          });
+                        }}
                         aria-label={`Remove item row ${idx + 1}`}
                         className="sm:col-span-1 p-1.5 text-neutral-400 hover:text-red-400 disabled:opacity-30 justify-self-end"
                       >
@@ -619,7 +657,7 @@ export function ComboManagementTab({
                   <input
                     id="cmb-price"
                     type="number"
-                    min={0}
+                    min={1}
                     required
                     value={discountedPrice}
                     onChange={(e) => setDiscountedPrice(e.target.value)}
@@ -704,6 +742,38 @@ export function ComboManagementTab({
           </div>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingRemove)}
+        title={pendingRemove?.kind === 'combo' ? 'Delete Combo Bundle' : 'Remove Bundle Item'}
+        itemName={
+          pendingRemove?.kind === 'combo'
+            ? pendingRemove.combo.name
+            : pendingRemove?.kind === 'row'
+              ? pendingRemove.label
+              : ''
+        }
+        itemMeta={
+          pendingRemove?.kind === 'combo'
+            ? `/${pendingRemove.combo.slug} · ${formatBDT(pendingRemove.combo.discountedPrice)}`
+            : undefined
+        }
+        description={
+          pendingRemove?.kind === 'combo'
+            ? 'This combo bundle will be permanently deleted from MongoDB and removed from the storefront.'
+            : 'Remove this product row from the bundle?'
+        }
+        confirmLabel={pendingRemove?.kind === 'combo' ? 'Confirm Delete' : 'Confirm Remove'}
+        deleting={confirmDeleting}
+        errorMsg={confirmDeleteError}
+        onCancel={() => {
+          if (!confirmDeleting) {
+            setPendingRemove(null);
+            setConfirmDeleteError('');
+          }
+        }}
+        onConfirm={executeConfirmedRemoval}
+      />
     </div>
   );
 }

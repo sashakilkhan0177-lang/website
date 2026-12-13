@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminPortal } from './components/admin/AdminPortal';
 import { AccountPage, TrackOrderPage } from './components/storefront/AccountAndTrackPages';
 import { AnnouncementBar } from './components/storefront/AnnouncementBar';
@@ -48,6 +48,7 @@ export default function App() {
   const [data, setData] = useState<BootstrapPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const hasBootstrappedRef = useRef(false);
 
   const [cart, setCart] = useState<ClientCartItem[]>(() => {
     try {
@@ -162,10 +163,13 @@ export default function App() {
   }, [recentlyViewedIds]);
 
   const loadStorefront = useCallback(async () => {
-    setLoading(true);
+    if (!hasBootstrappedRef.current) {
+      setLoading(true);
+    }
     setLoadError('');
     try {
       const res = await apiFetch<BootstrapPayload>('/api/storefront/bootstrap', { timeoutMs: 15000 });
+      hasBootstrappedRef.current = true;
       setData(res);
       if (res.currentCustomer) {
         const cust = res.currentCustomer;
@@ -231,7 +235,9 @@ export default function App() {
       );
       setLoadError('');
     } catch (err) {
-      setLoadError((err as Error).message);
+      if (!hasBootstrappedRef.current) {
+        setLoadError((err as Error).message);
+      }
     } finally {
       setLoading(false);
     }
@@ -645,7 +651,7 @@ export default function App() {
     }
   };
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="min-h-screen bg-[#0B0B0B] flex items-center justify-center text-sm text-[#D4AF37]">
         Loading Brelvano...
@@ -653,7 +659,7 @@ export default function App() {
     );
   }
 
-  if (loadError || !data) {
+  if (!data) {
     return (
       <div className="min-h-screen bg-[#0B0B0B] flex flex-col items-center justify-center p-6 text-center">
         <p className="font-display text-lg text-white">Unable to connect to Brelvano store server.</p>

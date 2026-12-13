@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js api/index.js api/index.cjs",
     "lint": "tsc --noEmit",
-    "test": "tsx --test server/mailer.test.ts server/mobileApi.test.ts server/production.test.ts server/tests/mongoMigration.test.ts server/tests/repositories.test.ts server/tests/remediation.test.ts server/tests/adminManagement.test.ts server/tests/erpModules.test.ts server/tests/vercelProduction.test.ts src/shared/commerce.test.ts src/shared/erp.test.ts src/shared/receipt.test.ts",
+    "test": "tsx --test server/mailer.test.ts server/mobileApi.test.ts server/production.test.ts server/tests/mongoMigration.test.ts server/tests/repositories.test.ts server/tests/remediation.test.ts server/tests/adminManagement.test.ts server/tests/erpModules.test.ts server/tests/vercelProduction.test.ts server/tests/stockAdjustmentAndMongo.test.ts src/shared/commerce.test.ts src/shared/erp.test.ts src/shared/receipt.test.ts",
     "migrate:check": "tsx scripts/migrate-to-mongo.ts",
     "migrate:run": "tsx scripts/migrate-to-mongo.ts --execute"
   },

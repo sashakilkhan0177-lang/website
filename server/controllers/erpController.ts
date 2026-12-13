@@ -15,6 +15,7 @@ import {
   purchasePatchSchema,
   purchaseUpsertSchema,
   receivePurchaseSchema,
+  stockReduceSchema,
   supplierPaymentSchema,
   wholesalerUpsertSchema,
 } from '../validators';
@@ -196,12 +197,20 @@ export const erpController = {
     res.json(result);
   }),
 
+  getReservedInventorySummary: asyncHandler(async (_req, res) => {
+    const result = await inventoryLedgerService.getReservedInventorySummary();
+    res.json(result);
+  }),
+
   listInventoryTransactions: asyncHandler(async (req, res) => {
     const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : 300;
     const result = await inventoryLedgerService.listTransactions({
       productId: req.query.productId ? String(req.query.productId) : undefined,
       variantId: req.query.variantId ? String(req.query.variantId) : undefined,
       transactionType: req.query.transactionType ? String(req.query.transactionType) : undefined,
+      sku: req.query.sku ? String(req.query.sku) : undefined,
+      reason: req.query.reason ? String(req.query.reason) : undefined,
+      search: req.query.search ? String(req.query.search) : undefined,
       from: req.query.from ? String(req.query.from) : undefined,
       to: req.query.to ? String(req.query.to) : undefined,
       limit: Number.isFinite(limit) && limit > 0 ? Math.min(2000, limit) : 300,
@@ -218,5 +227,16 @@ export const erpController = {
     }
     const result = await inventoryLedgerService.recordMovement(parsed.data, admin);
     res.status(201).json(result);
+  }),
+
+  reduceInventoryStock: asyncHandler(async (req, res) => {
+    const admin = (req as AuthenticatedAdminRequest).adminUser;
+    const parsed = stockReduceSchema.safeParse(stripDollarKeys(req.body || {}));
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid stock reduction payload.', details: parsed.error.flatten() });
+      return;
+    }
+    const result = await inventoryLedgerService.reduceVariantStock(parsed.data, admin);
+    res.status(result.duplicate ? 200 : 201).json(result);
   }),
 };

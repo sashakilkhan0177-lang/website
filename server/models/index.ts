@@ -395,7 +395,9 @@ const inventoryTransactionSchema = new Schema(
     previousStock: { type: Number, required: true, min: 0 },
     newStock: { type: Number, required: true, min: 0 },
     reason: { type: String, required: true },
+    adjustmentReason: { type: String, index: true },
     actor: { type: String, required: true },
+    adminId: { type: String, index: true },
     transactionType: {
       type: String,
       enum: [
@@ -418,6 +420,7 @@ const inventoryTransactionSchema = new Schema(
     wholesalerId: { type: String, index: true },
     unitCost: { type: Number, min: 0 },
     notes: { type: String, maxlength: 500 },
+    idempotencyKey: { type: String, unique: true, sparse: true },
   },
   { timestamps: true, collection: 'inventoryTransactions' },
 );

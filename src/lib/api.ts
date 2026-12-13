@@ -117,6 +117,15 @@ export function resolveApiUrl(pathOrUrl: string): string {
   return dedupedPath;
 }
 
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
 export async function apiFetch<T>(
   url: string,
   options: RequestInit & { auth?: 'customer' | 'admin' | 'none'; timeoutMs?: number } = {},
@@ -147,6 +156,7 @@ export async function apiFetch<T>(
   try {
     const res = await fetch(resolveApiUrl(url), {
       credentials: 'include',
+      cache: 'no-store',
       ...rest,
       signal: controller.signal,
       headers: finalHeaders,
@@ -158,7 +168,7 @@ export async function apiFetch<T>(
         typeof payload === 'object' && payload && 'error' in payload
           ? String((payload as { error: unknown }).error)
           : `Request failed (${res.status})`;
-      throw new Error(msg);
+      throw new ApiError(msg, res.status);
     }
     return payload as T;
   } catch (err) {

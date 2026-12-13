@@ -331,6 +331,19 @@ export interface Review {
   createdAt: string;
 }
 
+export const STOCK_REMOVAL_REASONS = [
+  'Damaged Product',
+  'Lost Inventory',
+  'Internal Use',
+  'Quality Control',
+  'Supplier Return',
+  'Stock Correction',
+  'Manual Adjustment',
+  'Other',
+] as const;
+
+export type StockRemovalReason = (typeof STOCK_REMOVAL_REASONS)[number];
+
 export type InventoryTransactionType =
   | 'Purchase Received'
   | 'Customer Sale'
@@ -353,7 +366,9 @@ export interface InventoryAdjustment {
   previousStock: number;
   newStock: number;
   reason: string;
+  adjustmentReason?: StockRemovalReason | string;
   actor: string;
+  adminId?: string;
   createdAt: string;
   transactionType?: InventoryTransactionType;
   quantityAdded?: number;
@@ -364,6 +379,7 @@ export interface InventoryAdjustment {
   wholesalerId?: string;
   unitCost?: number;
   notes?: string;
+  idempotencyKey?: string;
 }
 
 export type InventoryTransaction = InventoryAdjustment;

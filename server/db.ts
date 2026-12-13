@@ -140,8 +140,10 @@ export class BrelvanoStore {
   private doc: ExtendedDevStoreDocument;
   private saveTimer: NodeJS.Timeout | null = null;
   private initPromise: Promise<void> | null = null;
+  private mongoInitPromise: Promise<void> | null = null;
   private devStorageLoaded = false;
   private disableFileWritesForTests = false;
+  private inMemoryTestMode = false;
 
   constructor() {
     this.doc = createExtendedSeed();
@@ -156,7 +158,44 @@ export class BrelvanoStore {
     };
   }
 
-  ensureInitialized(): Promise<void> {
+  async ensureInitialized(): Promise<void> {
+    if (this.inMemoryTestMode) {
+      return;
+    }
+
+    const cfg = getServerConfig();
+    const uri = cfg.database.mongodbUri;
+    const g = globalThis as typeof globalThis & { __brelvanoSeedVerified?: boolean };
+
+    if (uri) {
+      // Fast path on warm Vercel invocations when already connected and initialized
+      if (mongoLifecycle.isConnected && g.__brelvanoSeedVerified) {
+        return;
+      }
+
+      if (!this.mongoInitPromise) {
+        this.mongoInitPromise = (async () => {
+          const connected = mongoLifecycle.isConnected
+            ? true
+            : await mongoLifecycle.connect();
+
+          if (!connected) {
+            // Never silently fall back to local JSON and NEVER latch failure forever:
+            // next request will retry cleanly instead of permanently locking the container in 503.
+            return;
+          }
+
+          await mongoLifecycle.ensureModelIndexes();
+          await this.seedMongoIfEmpty();
+        })().finally(() => {
+          // Always clear in-flight promise so dropped idle sockets or transient errors auto-recover on the next request
+          this.mongoInitPromise = null;
+        });
+      }
+
+      return this.mongoInitPromise;
+    }
+
     if (!this.initPromise) {
       this.initPromise = this.init().catch((err) => {
         this.initPromise = null;
@@ -171,12 +210,7 @@ export class BrelvanoStore {
     const uri = cfg.database.mongodbUri;
 
     if (uri) {
-      const connected = await mongoLifecycle.connect();
-      if (connected) {
-        await this.seedMongoIfEmpty();
-        return;
-      }
-      // Never silently switch to local JSON fallback when MONGODB_URI was explicitly set
+      await this.ensureInitialized();
       return;
     }
 
@@ -263,6 +297,7 @@ export class BrelvanoStore {
         { upsert: true },
       ),
     ]);
+    g.__brelvanoSeedVerified = true;
   }
 
   async disconnect(): Promise<void> {
@@ -562,9 +597,22 @@ export class BrelvanoStore {
       this.saveTimer = null;
     }
     this.disableFileWritesForTests = true;
+    this.inMemoryTestMode = true;
     this.doc = customSeed ? structuredClone(customSeed) : createExtendedSeed();
     this.devStorageLoaded = true;
     this.initPromise = Promise.resolve();
+    this.mongoInitPromise = null;
+  }
+
+  /**
+   * Clears initialization locks so tests can exercise real `ensureInitialized()` recovery paths.
+   */
+  resetConnectionStateForTests(): void {
+    this.inMemoryTestMode = false;
+    this.initPromise = null;
+    this.mongoInitPromise = null;
+    const g = globalThis as typeof globalThis & { __brelvanoSeedVerified?: boolean };
+    delete g.__brelvanoSeedVerified;
   }
 
   getIntegrationStatus(): IntegrationStatus {

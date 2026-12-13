@@ -135,8 +135,15 @@ export function createBusinessApiRouter(
   router.get('/admin/inventory', requireAdmin('analytics:read'), adminController.getInventory);
   router.post('/admin/inventory/adjust', requireAdmin('inventory:write'), adminController.adjustInventory);
   router.get('/admin/inventory/overview', requireAdmin('analytics:read'), erpController.getInventoryOverview);
+  router.get('/admin/inventory/reserved', requireAdmin('inventory:write'), erpController.getReservedInventorySummary);
   router.get('/admin/inventory/transactions', requireAdmin('analytics:read'), erpController.listInventoryTransactions);
   router.post('/admin/inventory/movements', requireAdmin('inventory:write'), erpController.recordInventoryMovement);
+  router.post(
+    '/admin/inventory/reduce',
+    writeLimiter,
+    requireAdmin('inventory:write'),
+    erpController.reduceInventoryStock,
+  );
 
   // Protected Admin Wholesalers, Profiles, Supplier Payments & Purchase Orders
   router.get('/admin/wholesalers', requireAdmin('wholesalers:read'), erpController.listWholesalers);

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import type { ContactSocialLink, StoreContactInfo } from '../../shared/types';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 interface ContactInfoTabProps {
   onRefreshStorefront: () => Promise<void>;
@@ -28,6 +29,7 @@ export function ContactInfoTab({ onRefreshStorefront }: ContactInfoTabProps) {
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [pendingRemoveLinkIdx, setPendingRemoveLinkIdx] = useState<number | null>(null);
 
   useEffect(() => {
     apiFetch<{ contact: StoreContactInfo }>('/api/admin/contact', { auth: 'admin' })
@@ -321,7 +323,7 @@ export function ContactInfoTab({ onRefreshStorefront }: ContactInfoTabProps) {
                 />
                 <button
                   type="button"
-                  onClick={() => removeOtherLink(idx)}
+                  onClick={() => setPendingRemoveLinkIdx(idx)}
                   aria-label="Remove social link"
                   className="sm:col-span-1 p-2 text-neutral-400 hover:text-red-400 flex justify-center"
                 >
@@ -341,6 +343,27 @@ export function ContactInfoTab({ onRefreshStorefront }: ContactInfoTabProps) {
           <span>{saving ? 'Saving...' : 'Save Contact Information'}</span>
         </button>
       </form>
+
+      <ConfirmDeleteModal
+        open={pendingRemoveLinkIdx !== null}
+        title="Remove Social Profile"
+        itemName={
+          pendingRemoveLinkIdx !== null
+            ? contact.otherSocialLinks?.[pendingRemoveLinkIdx]?.platform ||
+              contact.otherSocialLinks?.[pendingRemoveLinkIdx]?.url ||
+              `Social Link #${pendingRemoveLinkIdx + 1}`
+            : ''
+        }
+        description="Remove this social profile from the contact settings? Save Contact Information afterwards to publish changes."
+        confirmLabel="Confirm Remove"
+        onCancel={() => setPendingRemoveLinkIdx(null)}
+        onConfirm={() => {
+          if (pendingRemoveLinkIdx !== null) {
+            removeOtherLink(pendingRemoveLinkIdx);
+            setPendingRemoveLinkIdx(null);
+          }
+        }}
+      />
     </div>
   );
 }

@@ -119,8 +119,18 @@ export const comboService = {
     const { items, firstImage } = await resolveComboItems(payload.items, byId);
 
     const regularPrice = computeComboRegularValue({ items }, products);
-    const pricing = computeComboPricing(regularPrice, payload.discountedPrice);
-    const safeDiscounted = Math.max(0, Math.min(regularPrice, Math.round(payload.discountedPrice)));
+    const requestedPrice = Math.round(Number(payload.discountedPrice || 0));
+    if (!Number.isFinite(requestedPrice) || requestedPrice <= 0) {
+      throw new HttpError(400, 'Combo offer price must be greater than zero.');
+    }
+    if (regularPrice > 0 && requestedPrice > regularPrice) {
+      throw new HttpError(
+        400,
+        `Combo offer price (৳${requestedPrice}) cannot exceed component regular total (৳${regularPrice}).`,
+      );
+    }
+    const pricing = computeComboPricing(regularPrice, requestedPrice);
+    const safeDiscounted = requestedPrice;
 
     const startsAt = payload.startsAt ? parseSafeIsoDate(payload.startsAt, '') || null : null;
     const endsAt = payload.endsAt ? parseSafeIsoDate(payload.endsAt, '') || null : null;
@@ -179,8 +189,18 @@ export const comboService = {
     const { items, firstImage } = await resolveComboItems(payload.items, byId);
 
     const regularPrice = computeComboRegularValue({ items }, products);
-    const pricing = computeComboPricing(regularPrice, payload.discountedPrice);
-    const safeDiscounted = Math.max(0, Math.min(regularPrice, Math.round(payload.discountedPrice)));
+    const requestedPrice = Math.round(Number(payload.discountedPrice || 0));
+    if (!Number.isFinite(requestedPrice) || requestedPrice <= 0) {
+      throw new HttpError(400, 'Combo offer price must be greater than zero.');
+    }
+    if (regularPrice > 0 && requestedPrice > regularPrice) {
+      throw new HttpError(
+        400,
+        `Combo offer price (৳${requestedPrice}) cannot exceed component regular total (৳${regularPrice}).`,
+      );
+    }
+    const pricing = computeComboPricing(regularPrice, requestedPrice);
+    const safeDiscounted = requestedPrice;
 
     const startsAt =
       payload.startsAt !== undefined

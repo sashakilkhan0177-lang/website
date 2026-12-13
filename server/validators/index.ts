@@ -339,7 +339,7 @@ export const comboUpsertSchema = z.object({
     )
     .min(1)
     .max(25),
-  discountedPrice: z.number().min(0).max(10_000_000),
+  discountedPrice: z.number().positive('Bundle offer price must be greater than zero.').max(10_000_000),
   active: z.boolean().optional().default(true),
   featured: z.boolean().optional().default(false),
   startsAt: z.string().max(60).optional().nullable(),
@@ -440,6 +440,31 @@ export const inventoryMovementSchema = z.object({
   reason: z.string().trim().max(200).optional(),
   notes: z.string().trim().max(400).optional(),
 });
+
+export const stockReduceSchema = z
+  .object({
+    productId: z.string().min(1).max(80),
+    variantId: z.string().min(1).max(80),
+    quantity: z.number().int().min(1).max(100_000).optional(),
+    removeAll: z.boolean().optional().default(false),
+    reason: z.enum([
+      'Damaged Product',
+      'Lost Inventory',
+      'Internal Use',
+      'Quality Control',
+      'Supplier Return',
+      'Stock Correction',
+      'Manual Adjustment',
+      'Other',
+    ]),
+    notes: z.string().trim().max(500).optional().default(''),
+    wholesalerId: z.string().max(80).optional(),
+    idempotencyKey: z.string().trim().min(8).max(120).optional(),
+    acknowledgeReservedConflict: z.boolean().optional().default(false),
+  })
+  .refine((data) => data.removeAll || (Number.isInteger(data.quantity) && (data.quantity || 0) >= 1), {
+    message: 'Specify a positive integer quantity to remove or select Remove All Stock.',
+  });
 
 export const ALLOWED_REPORT_TYPES = new Set([
   'sales',

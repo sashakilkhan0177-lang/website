@@ -49,7 +49,7 @@ export function createApp(): Express {
     defaultJsonParser(req, res, next);
   });
 
-  // Additional hardening headers & no-store cache protection for auth/admin endpoints
+  // Additional hardening headers & no-store cache protection for auth/admin/dynamic catalog endpoints
   app.use((req, res, next) => {
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     if (
@@ -57,7 +57,17 @@ export function createApp(): Express {
       req.path.startsWith('/api/v1/admin') ||
       req.path.startsWith('/api/auth') ||
       req.path.startsWith('/api/v1/auth') ||
-      req.path.startsWith('/api/v1/mobile/auth')
+      req.path.startsWith('/api/v1/mobile/auth') ||
+      req.path.startsWith('/api/storefront') ||
+      req.path.startsWith('/api/v1/storefront') ||
+      req.path.startsWith('/api/products') ||
+      req.path.startsWith('/api/v1/products') ||
+      req.path.startsWith('/api/categories') ||
+      req.path.startsWith('/api/v1/categories') ||
+      req.path.startsWith('/api/combos') ||
+      req.path.startsWith('/api/v1/combos') ||
+      req.path.startsWith('/api/v1/mobile/bootstrap') ||
+      req.path.startsWith('/api/v1/mobile/products')
     ) {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       res.setHeader('Pragma', 'no-cache');
@@ -75,9 +85,14 @@ export function createApp(): Express {
     ),
   );
 
-  // Ensure DB initialization & enforce production MongoDB readiness gate (skip on /api/health)
+  // Ensure DB initialization & enforce production MongoDB readiness gate (skip on health diagnostic routes)
   app.use('/api', async (req, _res, next) => {
-    if (req.path === '/health') {
+    if (
+      req.path === '/health' ||
+      req.path === '/health/db' ||
+      req.path === '/v1/health' ||
+      req.path === '/v1/health/db'
+    ) {
       next();
       return;
     }

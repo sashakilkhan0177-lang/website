@@ -96,6 +96,45 @@ export function enrichComboWithLiveStock(combo: Combo, products: Product[], nowM
   };
 }
 
+export const RESERVED_ORDER_STATUSES: ReadonlySet<OrderStatus> = new Set([
+  'New',
+  'Pending',
+  'Confirmed',
+  'Processing',
+  'Packed',
+]);
+
+export interface ReservedOrderSummary {
+  orderId: string;
+  orderNumber: string;
+  status: OrderStatus;
+  quantity: number;
+}
+
+export function computeReservedOrdersByVariant(orders: Order[] = []): Map<string, { totalQuantity: number; orders: ReservedOrderSummary[] }> {
+  const map = new Map<string, { totalQuantity: number; orders: ReservedOrderSummary[] }>();
+  for (const ord of orders) {
+    if (!RESERVED_ORDER_STATUSES.has(ord.status)) continue;
+    for (const item of ord.items) {
+      const existing = map.get(item.variantId) || { totalQuantity: 0, orders: [] };
+      existing.totalQuantity += item.quantity;
+      const foundOrd = existing.orders.find((o) => o.orderId === ord.id);
+      if (foundOrd) {
+        foundOrd.quantity += item.quantity;
+      } else {
+        existing.orders.push({
+          orderId: ord.id,
+          orderNumber: ord.orderNumber,
+          status: ord.status,
+          quantity: item.quantity,
+        });
+      }
+      map.set(item.variantId, existing);
+    }
+  }
+  return map;
+}
+
 export function computeInventoryOverviewRows(params: {
   products: Product[];
   transactions: InventoryAdjustment[];
@@ -112,23 +151,7 @@ export function computeInventoryOverviewRows(params: {
   }
 
   // Pending / Confirmed / Processing / Packed orders represent reserved operational fulfillment
-  const reservedStatuses: ReadonlySet<OrderStatus> = new Set([
-    'New',
-    'Pending',
-    'Confirmed',
-    'Processing',
-    'Packed',
-  ]);
-  const reservedByVariant = new Map<string, number>();
-  for (const ord of params.orders || []) {
-    if (!reservedStatuses.has(ord.status)) continue;
-    for (const item of ord.items) {
-      reservedByVariant.set(
-        item.variantId,
-        (reservedByVariant.get(item.variantId) || 0) + item.quantity,
-      );
-    }
-  }
+  const reservedByVariant = computeReservedOrdersByVariant(params.orders || []);
 
   // Latest purchase unit cost per variant (or weighted FIFO remaining cost if lots exist)
   const lotsByVariant = new Map<string, PurchaseLot[]>();
@@ -162,9 +185,9 @@ export function computeInventoryOverviewRows(params: {
           totalSold += tx.quantityDeducted ?? Math.max(0, -tx.delta);
         } else if (txType === 'Customer Return' || txType === 'Order Cancellation') {
           returnedToStock += tx.quantityAdded ?? Math.max(0, tx.delta);
-        } else if (txType === 'Damaged Stock') {
+        } else if (txType === 'Damaged Stock' || tx.adjustmentReason === 'Damaged Product') {
           damagedStock += tx.quantityDeducted ?? Math.max(0, -tx.delta);
-        } else if (txType === 'Supplier Return') {
+        } else if (txType === 'Supplier Return' || tx.adjustmentReason === 'Supplier Return') {
           supplierReturnedStock += tx.quantityDeducted ?? Math.max(0, -tx.delta);
         } else {
           // Legacy or generic Stock Adjustment inference from reason when transactionType is missing
@@ -211,7 +234,7 @@ export function computeInventoryOverviewRows(params: {
         totalPurchased,
         totalSold,
         returnedToStock,
-        reservedStock: reservedByVariant.get(variant.id) || 0,
+        reservedStock: reservedByVariant.get(variant.id)?.totalQuantity || 0,
         damagedStock,
         supplierReturnedStock,
         currentAvailableStock,

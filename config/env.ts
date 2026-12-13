@@ -24,14 +24,19 @@ const envSchema = z.object({
   ALLOWED_ORIGINS: z.string().default(''),
   MOBILE_ALLOWED_ORIGINS: z.string().default(''),
 
-  MONGODB_URI: z
-    .string()
-    .trim()
-    .refine(
-      (v) => !v || /^mongodb(\+srv)?:\/\//i.test(v),
-      'MONGODB_URI must start with mongodb:// or mongodb+srv://',
-    )
-    .default(''),
+  MONGODB_URI: z.preprocess(
+    (val) => {
+      if (typeof val !== 'string') return '';
+      return val.trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+    },
+    z
+      .string()
+      .refine(
+        (v) => !v || /^mongodb(\+srv)?:\/\//i.test(v),
+        'MONGODB_URI must start with mongodb:// or mongodb+srv://',
+      )
+      .default(''),
+  ),
   MONGODB_DB_NAME: z.string().trim().min(1).max(64).default('brelvano'),
   ALLOW_LOCAL_DEV_STORAGE: z.string().trim().default(''),
 

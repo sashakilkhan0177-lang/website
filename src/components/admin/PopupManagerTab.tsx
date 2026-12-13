@@ -3,6 +3,7 @@ import { Edit2, Eye, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { apiFetch, uploadAdminImage } from '../../lib/api';
 import type { PopupCampaign, PopupDeviceTarget, PopupFrequency } from '../../shared/types';
 import { SafeImage } from '../SafeImage';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 interface PopupManagerTabProps {
   onRefreshStorefront: () => Promise<void>;
@@ -25,6 +26,9 @@ export function PopupManagerTab({ onRefreshStorefront }: PopupManagerTabProps) {
   const [feedback, setFeedback] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [pendingDeletePopup, setPendingDeletePopup] = useState<PopupCampaign | null>(null);
+  const [confirmDeleting, setConfirmDeleting] = useState(false);
+  const [confirmDeleteError, setConfirmDeleteError] = useState('');
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
@@ -209,16 +213,26 @@ export function PopupManagerTab({ onRefreshStorefront }: PopupManagerTabProps) {
     }
   };
 
-  const handleDelete = async (p: PopupCampaign) => {
+  const executeConfirmDelete = async () => {
+    if (!pendingDeletePopup) return;
+    setConfirmDeleting(true);
+    setConfirmDeleteError('');
     setErrorMsg('');
     setFeedback('');
     try {
-      await apiFetch(`/api/admin/popups/${p.id}`, { method: 'DELETE', auth: 'admin' });
-      if (editingId === p.id) resetForm();
+      await apiFetch(`/api/admin/popups/${pendingDeletePopup.id}`, {
+        method: 'DELETE',
+        auth: 'admin',
+      });
+      if (editingId === pendingDeletePopup.id) resetForm();
+      const deletedName = pendingDeletePopup.name;
+      setPendingDeletePopup(null);
       await Promise.all([loadPopups(), onRefreshStorefront()]);
-      setFeedback(`Deleted popup "${p.name}".`);
+      setFeedback(`Deleted popup "${deletedName}".`);
     } catch (err) {
-      setErrorMsg((err as Error).message);
+      setConfirmDeleteError((err as Error).message);
+    } finally {
+      setConfirmDeleting(false);
     }
   };
 
@@ -346,7 +360,10 @@ export function PopupManagerTab({ onRefreshStorefront }: PopupManagerTabProps) {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDelete(p)}
+                      onClick={() => {
+                        setConfirmDeleteError('');
+                        setPendingDeletePopup(p);
+                      }}
                       aria-label={`Delete popup ${p.name}`}
                       className="p-1 text-neutral-400 hover:text-red-400"
                     >
@@ -672,6 +689,23 @@ export function PopupManagerTab({ onRefreshStorefront }: PopupManagerTabProps) {
           </div>
         </div>
       )}
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingDeletePopup)}
+        title="Delete Promotional Popup"
+        itemName={pendingDeletePopup?.name || ''}
+        itemMeta={pendingDeletePopup ? `${pendingDeletePopup.title} · ${pendingDeletePopup.status}` : undefined}
+        description="This popup campaign will be permanently removed from MongoDB and will no longer display to storefront visitors."
+        deleting={confirmDeleting}
+        errorMsg={confirmDeleteError}
+        onCancel={() => {
+          if (!confirmDeleting) {
+            setPendingDeletePopup(null);
+            setConfirmDeleteError('');
+          }
+        }}
+        onConfirm={executeConfirmDelete}
+      />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Edit2, Plus, Search, Trash2, Upload, X } from 'luci
 import { apiFetch, uploadAdminImage } from '../../lib/api';
 import type { Category, Product } from '../../shared/types';
 import { SafeImage } from '../SafeImage';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 interface CategoryWithCount extends Category {
   productCount?: number;
@@ -37,6 +38,15 @@ export function CategoryManagementTab({
   const [uploadingCatImg, setUploadingCatImg] = useState(false);
   const [uploadingCatBanner, setUploadingCatBanner] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+
+  type PendingRemove =
+    | { kind: 'category'; cat: CategoryWithCount; prodCount: number }
+    | { kind: 'subcategory'; name: string }
+    | { kind: 'catImage' }
+    | { kind: 'catBanner' };
+  const [pendingRemove, setPendingRemove] = useState<PendingRemove | null>(null);
+  const [confirmDeleting, setConfirmDeleting] = useState(false);
+  const [confirmDeleteError, setConfirmDeleteError] = useState('');
 
   const countByCategory = useMemo(() => {
     const map = new Map<string, number>();
@@ -231,16 +241,34 @@ export function CategoryManagementTab({
     }
   };
 
-  const handleDelete = async (cat: CategoryWithCount) => {
+  const executeConfirmedRemoval = async () => {
+    if (!pendingRemove) return;
+    setConfirmDeleting(true);
+    setConfirmDeleteError('');
     setErrorMsg('');
     setFeedback('');
     try {
-      await apiFetch(`/api/admin/categories/${cat.id}`, { method: 'DELETE', auth: 'admin' });
-      if (editingCategoryId === cat.id) resetForm();
-      setFeedback(`Deleted category "${cat.name}".`);
-      await onRefreshStorefront();
+      if (pendingRemove.kind === 'category') {
+        const { cat } = pendingRemove;
+        await apiFetch(`/api/admin/categories/${cat.id}`, { method: 'DELETE', auth: 'admin' });
+        if (editingCategoryId === cat.id) resetForm();
+        setFeedback(`Deleted category "${cat.name}".`);
+        setPendingRemove(null);
+        await onRefreshStorefront();
+      } else if (pendingRemove.kind === 'subcategory') {
+        setCatSubList((prev) => prev.filter((item) => item !== pendingRemove.name));
+        setPendingRemove(null);
+      } else if (pendingRemove.kind === 'catImage') {
+        setCatImage('');
+        setPendingRemove(null);
+      } else if (pendingRemove.kind === 'catBanner') {
+        setCatBannerImage('');
+        setPendingRemove(null);
+      }
     } catch (err) {
-      setErrorMsg((err as Error).message);
+      setConfirmDeleteError((err as Error).message);
+    } finally {
+      setConfirmDeleting(false);
     }
   };
 
@@ -379,7 +407,10 @@ export function CategoryManagementTab({
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDelete(cat)}
+                            onClick={() => {
+                              setConfirmDeleteError('');
+                              setPendingRemove({ kind: 'category', cat, prodCount });
+                            }}
                             aria-label={`Delete ${cat.name}`}
                             title={
                               prodCount > 0
@@ -500,7 +531,10 @@ export function CategoryManagementTab({
                     <button
                       type="button"
                       aria-label={`Remove subcategory ${sub}`}
-                      onClick={() => setCatSubList((prev) => prev.filter((item) => item !== sub))}
+                      onClick={() => {
+                        setConfirmDeleteError('');
+                        setPendingRemove({ kind: 'subcategory', name: sub });
+                      }}
                       className="text-neutral-400 hover:text-red-400"
                     >
                       <X className="w-3 h-3" />
@@ -545,7 +579,10 @@ export function CategoryManagementTab({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setCatImage('')}
+                      onClick={() => {
+                        setConfirmDeleteError('');
+                        setPendingRemove({ kind: 'catImage' });
+                      }}
                       className="text-[11px] text-red-400 hover:underline"
                     >
                       Remove
@@ -575,7 +612,10 @@ export function CategoryManagementTab({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setCatBannerImage('')}
+                      onClick={() => {
+                        setConfirmDeleteError('');
+                        setPendingRemove({ kind: 'catBanner' });
+                      }}
                       className="text-[11px] text-red-400 hover:underline"
                     >
                       Remove
@@ -615,6 +655,44 @@ export function CategoryManagementTab({
           </button>
         </form>
       </div>
+
+      <ConfirmDeleteModal
+        open={Boolean(pendingRemove)}
+        title={pendingRemove?.kind === 'category' ? 'Delete Category' : 'Confirm Removal'}
+        itemName={
+          pendingRemove?.kind === 'category'
+            ? pendingRemove.cat.name
+            : pendingRemove?.kind === 'subcategory'
+              ? pendingRemove.name
+              : pendingRemove?.kind === 'catImage'
+                ? 'Category Card Image'
+                : pendingRemove?.kind === 'catBanner'
+                  ? 'Category Banner Image'
+                  : ''
+        }
+        itemMeta={
+          pendingRemove?.kind === 'category'
+            ? `/${pendingRemove.cat.slug} · ${pendingRemove.prodCount} assigned products`
+            : undefined
+        }
+        description={
+          pendingRemove?.kind === 'category'
+            ? pendingRemove.prodCount > 0
+              ? `This category currently has ${pendingRemove.prodCount} assigned product(s). Reassign or remove them before deleting.`
+              : 'This category will be permanently deleted from MongoDB.'
+            : 'Do you want to remove this item?'
+        }
+        confirmLabel={pendingRemove?.kind === 'category' ? 'Confirm Delete' : 'Confirm Remove'}
+        deleting={confirmDeleting}
+        errorMsg={confirmDeleteError}
+        onCancel={() => {
+          if (!confirmDeleting) {
+            setPendingRemove(null);
+            setConfirmDeleteError('');
+          }
+        }}
+        onConfirm={executeConfirmedRemoval}
+      />
     </div>
   );
 }

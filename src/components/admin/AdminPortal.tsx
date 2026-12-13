@@ -13,6 +13,7 @@ import {
   LogOut,
   Megaphone,
   Menu,
+  MinusCircle,
   Moon,
   Palette,
   Phone,
@@ -24,7 +25,7 @@ import {
   Warehouse,
   X,
 } from 'lucide-react';
-import { apiFetch, setAdminToken } from '../../lib/api';
+import { ApiError, apiFetch, setAdminToken } from '../../lib/api';
 import { hasPermission } from '../../shared/commerce';
 import type { AdminRole, Category, Product, PublicAdminUser } from '../../shared/types';
 import { BrandMark } from '../BrandMark';
@@ -41,6 +42,7 @@ import { OverviewTab } from './OverviewTab';
 import { PopupManagerTab } from './PopupManagerTab';
 import { ProductsManagerTab } from './ProductsManagerTab';
 import { ReportsSettingsTab } from './ReportsSettingsTab';
+import { StockAdjustmentTab } from './StockAdjustmentTab';
 import { TrafficAnalyticsTab } from './TrafficAnalyticsTab';
 import { VariantAnalyticsTab } from './VariantAnalyticsTab';
 import { WholesalePurchaseTab } from './WholesalePurchaseTab';
@@ -53,6 +55,7 @@ type AdminSection =
   | 'categories'
   | 'wholesale'
   | 'inventoryOverview'
+  | 'stockAdjustment'
   | 'inventoryLedger'
   | 'contact'
   | 'announcements'
@@ -85,6 +88,7 @@ export function AdminPortal({
   onNavigateStorefront,
 }: AdminPortalProps) {
   const [admin, setAdmin] = useState<PublicAdminUser | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
   const [authStatus, setAuthStatus] = useState<{
     loaded: boolean;
     needsSetup: boolean;
@@ -98,10 +102,26 @@ export function AdminPortal({
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
-  const [section, setSection] = useState<AdminSection>('overview');
+  const [section, setSection] = useState<AdminSection>(() => {
+    try {
+      const saved = window.sessionStorage.getItem('brv_admin_section');
+      if (saved) return saved as AdminSection;
+    } catch {
+      // ignore storage access issues
+    }
+    return 'overview';
+  });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [adminProducts, setAdminProducts] = useState<Product[]>(products);
   const [adminCategories, setAdminCategories] = useState<Category[]>(categories);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem('brv_admin_section', section);
+    } catch {
+      // ignore
+    }
+  }, [section]);
 
   const refreshAdminCatalog = async () => {
     try {
@@ -127,27 +147,42 @@ export function AdminPortal({
   }, [admin, products, categories]);
 
   const handleRefreshAll = async () => {
-    await onRefreshStorefront();
-    if (admin) {
-      await refreshAdminCatalog();
-    }
+    await Promise.all([
+      onRefreshStorefront(),
+      admin ? refreshAdminCatalog() : Promise.resolve(),
+    ]);
   };
 
   useEffect(() => {
+    let cancelled = false;
     apiFetch<{ needsSetup: boolean; envPasscodeSet: boolean; defaultEmail: string }>(
       '/api/admin/auth/status',
     )
       .then((res) => {
+        if (cancelled) return;
         setAuthStatus({ loaded: true, ...res });
         if (res.defaultEmail) setEmail(res.defaultEmail);
       })
       .catch(() => {
-        setAuthStatus((prev) => ({ ...prev, loaded: true }));
+        if (!cancelled) setAuthStatus((prev) => ({ ...prev, loaded: true }));
       });
 
     apiFetch<{ admin: PublicAdminUser }>('/api/admin/auth/me', { auth: 'admin' })
-      .then((res) => setAdmin(res.admin))
-      .catch(() => setAdminToken(null));
+      .then((res) => {
+        if (!cancelled) setAdmin(res.admin);
+      })
+      .catch((err) => {
+        if (!cancelled && err instanceof ApiError && (err.status === 401 || err.status === 403)) {
+          setAdminToken(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setAuthChecking(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -190,6 +225,14 @@ export function AdminPortal({
     setAdminToken(null);
     setAdmin(null);
   };
+
+  if (authChecking) {
+    return (
+      <div className="min-h-[100dvh] bg-[#0B0B0B] flex items-center justify-center text-sm text-[#D4AF37]">
+        Verifying admin session...
+      </div>
+    );
+  }
 
   // First-Run Claim or Admin Sign-In Gate
   if (!admin) {
@@ -314,6 +357,7 @@ export function AdminPortal({
         return hasPermission(role, 'orders:read');
       case 'wholesale':
         return hasPermission(role, 'wholesalers:read');
+      case 'stockAdjustment':
       case 'inventory':
         return hasPermission(role, 'inventory:write');
       case 'customers':
@@ -339,6 +383,7 @@ export function AdminPortal({
     { id: 'orders', label: 'Order Management', icon: Boxes },
     { id: 'wholesale', label: 'Wholesale & Purchases', icon: Building2 },
     { id: 'inventoryOverview', label: 'Inventory Overview', icon: Warehouse },
+    { id: 'stockAdjustment', label: 'Stock Adjustment', icon: MinusCircle },
     { id: 'inventoryLedger', label: 'Inventory Transaction History', icon: ClipboardList },
     { id: 'categories', label: 'Category Management', icon: FolderTree },
     { id: 'contact', label: 'Contact Information', icon: Phone },
@@ -532,6 +577,13 @@ export function AdminPortal({
               onRefreshStorefront={handleRefreshAll}
             />
           )}
+          {resolvedSection === 'stockAdjustment' && (
+            <StockAdjustmentTab
+              products={adminProducts}
+              adminRole={admin.role}
+              onRefreshStorefront={handleRefreshAll}
+            />
+          )}
           {resolvedSection === 'inventoryLedger' && (
             <InventoryLedgerTab products={adminProducts} />
           )}
@@ -557,7 +609,7 @@ export function AdminPortal({
             <CustomersMarketingTab
               initialSection={resolvedSection}
               adminRole={admin.role}
-              onRefreshStorefront={onRefreshStorefront}
+              onRefreshStorefront={handleRefreshAll}
             />
           )}
           {(resolvedSection === 'reports' || resolvedSection === 'settings') && (

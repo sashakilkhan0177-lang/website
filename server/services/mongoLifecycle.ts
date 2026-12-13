@@ -136,6 +136,14 @@ export class MongoLifecycleManager {
     return this.transactionsSupportedFlag;
   }
 
+  private logConnectionFailure(context: string, err: unknown): void {
+    const safeMsg = sanitizeDatabaseError(err);
+    this.lastError = safeMsg;
+    if (process.env.NODE_ENV !== 'test') {
+      console.error(`[Brelvano MongoDB] ${context}: ${safeMsg}`);
+    }
+  }
+
   async connect(overrideUri?: string, overrideDbName?: string): Promise<boolean> {
     const cfg = getServerConfig();
     const uri = (overrideUri ?? cfg.database.mongodbUri).trim();
@@ -151,6 +159,7 @@ export class MongoLifecycleManager {
 
     if (mongoose.connection.readyState === 1) {
       this.state = 'connected';
+      this.lastError = null;
       return true;
     }
 
@@ -163,34 +172,53 @@ export class MongoLifecycleManager {
     this.lastError = null;
 
     cache.connectPromise = (async () => {
-      try {
-        await mongoose.connect(uri, {
-          dbName,
-          maxPoolSize: 10,
-          minPoolSize: 0,
-          serverSelectionTimeoutMS: 4500,
-          connectTimeoutMS: 4500,
-          socketTimeoutMS: 20_000,
-          retryWrites: true,
-        });
+      const startedAt = Date.now();
+      const maxAttempts = 2;
 
-        this.state = 'connected';
-        this.lastSuccessfulConnectionAt = new Date().toISOString();
-        this.lastHealthCheckAt = this.lastSuccessfulConnectionAt;
-        this.lastError = null;
-        this.reconnectAttempts = 0;
-        return true;
-      } catch (err) {
-        this.state = 'error';
-        this.transactionsSupportedFlag = false;
-        this.replicaSetChecked = false;
-        this.lastError = sanitizeDatabaseError(err);
-        this.lastHealthCheckAt = new Date().toISOString();
-        return false;
-      } finally {
-        cache.connectPromise = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          if (mongoose.connection.readyState === 3) {
+            await mongoose.disconnect().catch(() => {});
+          }
+
+          await mongoose.connect(uri, {
+            dbName,
+            maxPoolSize: 10,
+            minPoolSize: 0,
+            maxIdleTimeMS: 45_000,
+            serverSelectionTimeoutMS: attempt === 1 ? 6500 : 4500,
+            connectTimeoutMS: attempt === 1 ? 6500 : 4500,
+            socketTimeoutMS: 30_000,
+            retryWrites: true,
+          });
+
+          this.state = 'connected';
+          this.lastSuccessfulConnectionAt = new Date().toISOString();
+          this.lastHealthCheckAt = this.lastSuccessfulConnectionAt;
+          this.lastError = null;
+          this.reconnectAttempts = 0;
+          return true;
+        } catch (err) {
+          this.state = 'error';
+          this.transactionsSupportedFlag = false;
+          this.replicaSetChecked = false;
+          this.lastHealthCheckAt = new Date().toISOString();
+          this.logConnectionFailure(`Connection attempt ${attempt}/${maxAttempts} failed`, err);
+
+          const elapsed = Date.now() - startedAt;
+          // Retry once quickly only if the failure happened fast (e.g., transient socket/DNS reset)
+          if (attempt < maxAttempts && elapsed < 3500) {
+            this.reconnectAttempts += 1;
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            continue;
+          }
+          return false;
+        }
       }
-    })();
+      return false;
+    })().finally(() => {
+      cache.connectPromise = null;
+    });
 
     return cache.connectPromise;
   }
@@ -201,7 +229,8 @@ export class MongoLifecycleManager {
       try {
         await mongoose.connection.db?.admin().command({ ping: 1 });
         return true;
-      } catch {
+      } catch (err) {
+        this.logConnectionFailure('Live ping failed during reconnect check', err);
         await this.disconnect().catch(() => {});
       }
     }
@@ -210,7 +239,7 @@ export class MongoLifecycleManager {
 
   async ensureModelIndexes(): Promise<void> {
     const cache = getGlobalMongoCache();
-    if (cache.indexesEnsured) return;
+    if (cache.indexesEnsured || !this.isConnected) return;
     const models = Object.values(EXTENDED_MONGOOSE_MODELS);
     await Promise.all(
       models.map((m) =>
@@ -387,8 +416,18 @@ export class MongoLifecycleManager {
         $inc: { 'variants.$.stock': -quantity },
       },
       { new: true, session },
-    );
-    return Boolean(updated);
+    ).lean();
+    if (!updated) return false;
+    const updatedVariant = (updated as { variants?: Array<{ id: string; stock: number; available: boolean }> })
+      .variants?.find((v) => v.id === variantId);
+    if (updatedVariant && updatedVariant.stock <= 0 && updatedVariant.available) {
+      await ProductModel.updateOne(
+        { id: productId, 'variants.id': variantId },
+        { $set: { 'variants.$.available': false } },
+        { session },
+      );
+    }
+    return true;
   }
 
   async runTransaction<T>(
