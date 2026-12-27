@@ -1188,7 +1188,7 @@ export function WholesalePurchaseTab({
                           setPendingRemove({
                             kind: 'poRow',
                             index: idx,
-                            label: selectedProd?.name || `Purchase Line #${idx + 1}`,
+                            label: prod?.name || `Purchase Line #${idx + 1}`,
                           });
                         }}
                         aria-label={`Remove purchase line ${idx + 1}`}

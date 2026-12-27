@@ -32,7 +32,7 @@ export function ProductCard({
       : 0;
 
   return (
-    <article className="group flex flex-col bg-[#141414] border border-white/10 hover:border-[#D4AF37]/60 transition-all duration-200 hover:-translate-y-0.5 rounded-sm overflow-hidden">
+    <article className="product-card group flex flex-col bg-[#141414] border border-white/10 hover:border-[#D4AF37]/60 transition-all duration-200 hover:-translate-y-0.5 rounded-sm overflow-hidden">
       <div className="relative aspect-[4/3] w-full bg-[#1C1C1C] overflow-hidden">
         <a
           href={`/product/${product.slug}`}
@@ -46,7 +46,7 @@ export function ProductCard({
           <SafeImage
             src={product.images[0]}
             alt={product.name}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+            className="w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-[1.03]"
           />
         </a>
 
