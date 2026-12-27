@@ -320,7 +320,7 @@ export function ProductDetailPage({
         {/* Left: Sticky Gallery + Interactive Hover Zoom */}
         <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
           <div
-            className="relative aspect-[4/3] bg-[#141414] border border-white/10 rounded-sm overflow-hidden lg:cursor-zoom-in"
+            className="relative w-full h-auto bg-transparent border border-white/10 rounded-sm overflow-hidden lg:cursor-zoom-in"
             onPointerEnter={(e) => {
               if (e.pointerType === 'mouse') setZoomActive(true);
             }}
@@ -334,7 +334,7 @@ export function ProductDetailPage({
             }}
           >
             <div
-              className="w-full h-full transition-transform duration-150"
+              className="w-full h-auto transition-transform duration-150"
               style={{
                 transform: zoomActive ? 'scale(1.85)' : 'scale(1)',
                 transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`,
@@ -343,7 +343,7 @@ export function ProductDetailPage({
               <SafeImage
                 src={activeImage || product.images[0]}
                 alt={`${product.name} — ${selectedColor}`}
-                className="w-full h-full object-cover"
+                className="block w-full h-auto object-contain object-center"
               />
             </div>
             <div className="theme-keep-dark hidden lg:flex pointer-events-none absolute bottom-3 right-3 px-2.5 py-1 bg-[#0B0B0B]/80 text-[11px] text-neutral-300 items-center gap-1.5 rounded-sm">
@@ -353,18 +353,18 @@ export function ProductDetailPage({
           </div>
 
           {galleryImages.length > 1 && (
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 sm:gap-3 items-start">
               {galleryImages.map((img, i) => (
                 <button
                   key={`${img}-${i}`}
                   type="button"
                   onClick={() => setActiveImage(img)}
                   aria-label={`View gallery image ${i + 1}`}
-                  className={`aspect-[4/3] bg-[#141414] border rounded-sm overflow-hidden transition-colors ${
+                  className={`w-full h-auto bg-transparent border rounded-sm overflow-hidden transition-colors ${
                     activeImage === img ? 'border-[#D4AF37]' : 'border-white/10 hover:border-white/30'
                   }`}
                 >
-                  <SafeImage src={img} alt={`${product.name} view ${i + 1}`} className="w-full h-full object-cover" />
+                  <SafeImage src={img} alt={`${product.name} view ${i + 1}`} className="block w-full h-auto object-contain object-center" />
                 </button>
               ))}
             </div>

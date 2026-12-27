@@ -288,12 +288,12 @@ export function HomePage({
                     type="button"
                     onClick={() => setSelectedCombo(combo)}
                     aria-label={`Inspect bundle ${combo.name}`}
-                    className="sm:w-52 aspect-[4/3] sm:aspect-auto bg-[#1C1C1C] relative overflow-hidden shrink-0 text-left"
+                    className="w-full sm:w-52 h-auto self-start sm:self-center bg-transparent relative overflow-hidden shrink-0 text-left"
                   >
                     <SafeImage
                       src={combo.image}
                       alt={combo.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="block w-full h-auto object-contain object-center group-hover:scale-105 transition-transform duration-500"
                     />
                     {pricing.discountPercentage > 0 && (
                       <span className="absolute top-3 left-3 bg-[#D4AF37] text-[#0B0B0B] text-[10px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded-sm">

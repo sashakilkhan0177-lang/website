@@ -33,7 +33,7 @@ export function ProductCard({
 
   return (
     <article className="product-card group flex flex-col bg-[#141414] border border-white/10 hover:border-[#D4AF37]/60 transition-all duration-200 hover:-translate-y-0.5 rounded-sm overflow-hidden">
-      <div className="relative aspect-[4/3] w-full bg-[#1C1C1C] overflow-hidden">
+      <div className="product-image relative w-full h-auto aspect-auto bg-transparent overflow-hidden">
         <a
           href={`/product/${product.slug}`}
           onClick={(e) => {
@@ -41,12 +41,12 @@ export function ProductCard({
             onOpenProduct(product.slug);
           }}
           aria-label={`View ${product.name}`}
-          className="block w-full h-full text-left"
+          className="block w-full h-auto text-left"
         >
           <SafeImage
             src={product.images[0]}
             alt={product.name}
-            className="w-full h-full object-contain object-center transition-transform duration-300 group-hover:scale-[1.03]"
+            className="block w-full h-auto object-contain object-center transition-transform duration-300 group-hover:scale-[1.03]"
           />
         </a>
 
@@ -122,7 +122,7 @@ export function ProductCard({
           </div>
         </div>
 
-        <div className="mt-4 pt-4 border-t border-white/10 flex items-center justify-between gap-3">
+        <div className="mt-auto pt-4 border-t border-white/10 flex items-center justify-between gap-3">
           <div className="flex items-baseline gap-2 tabular-nums">
             <span className="font-mono text-base font-semibold text-white">
               {formatBDT(product.discountedPrice)}

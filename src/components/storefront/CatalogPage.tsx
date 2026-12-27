@@ -673,27 +673,27 @@ export function CatalogPage({
           }}
         >
           <div className="bg-[#141414] border border-white/15 rounded-sm max-w-3xl w-full max-h-[90vh] overflow-y-auto grid grid-cols-1 md:grid-cols-12">
-            <div className="md:col-span-6 bg-[#1C1C1C] p-4 flex flex-col gap-3">
-              <div className="aspect-[4/3] w-full bg-[#0B0B0B] overflow-hidden rounded-sm">
+            <div className="md:col-span-6 bg-transparent p-4 flex flex-col gap-3">
+              <div className="w-full h-auto bg-transparent overflow-hidden rounded-sm">
                 <SafeImage
                   src={qvImage || quickViewProduct.images[0]}
                   alt={quickViewProduct.name}
-                  className="w-full h-full object-cover"
+                  className="block w-full h-auto object-contain object-center"
                 />
               </div>
               {quickViewProduct.images.length > 1 && (
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-4 gap-2 items-start">
                   {quickViewProduct.images.slice(0, 4).map((img, i) => (
                     <button
                       key={`${img}-${i}`}
                       type="button"
                       onClick={() => setQvImage(img)}
                       aria-label={`Preview image ${i + 1}`}
-                      className={`aspect-[4/3] border rounded-sm overflow-hidden ${
+                      className={`w-full h-auto bg-transparent border rounded-sm overflow-hidden ${
                         qvImage === img ? 'border-[#D4AF37]' : 'border-white/10'
                       }`}
                     >
-                      <SafeImage src={img} alt={`${quickViewProduct.name} ${i + 1}`} className="w-full h-full object-cover" />
+                      <SafeImage src={img} alt={`${quickViewProduct.name} ${i + 1}`} className="block w-full h-auto object-contain object-center" />
                     </button>
                   ))}
                 </div>
